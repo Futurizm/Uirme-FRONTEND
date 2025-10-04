@@ -605,23 +605,37 @@ app.delete(
 // Attendance routes
 app.get("/attendance", authMiddleware, async (req, res) => {
   try {
-    let query = {};
-    if (req.user.role === "school_admin" || req.user.role === "teacher") {
-      query = { school_id: req.user.school_id };
-    } else if (req.query.school_id) {
+    let query = { school_id: req.user.school_id }; // По умолчанию для school_admin/teacher
+    if (req.user.role === "main_admin" && req.query.school_id) {
       query = { school_id: req.query.school_id };
     }
+    
+    // Фильтр по периоду
+    const period = req.query.period; // 'week', 'month', 'year'
+    if (period) {
+      const now = new Date();
+      let startDate;
+      if (period === 'week') startDate = new Date(now - 7 * 24 * 60 * 60 * 1000);
+      else if (period === 'month') startDate = new Date(now - 30 * 24 * 60 * 60 * 1000);
+      else if (period === 'year') startDate = new Date(now - 365 * 24 * 60 * 60 * 1000);
+      else startDate = new Date(0); // Все время
+      query.timestamp = { $gte: startDate };
+    }
+    
     const records = await AttendanceRecord.find(query)
-      .populate("student_id", "name")
+      .populate("student_id", "name group specialty school_id")
       .sort({ timestamp: -1 });
     res.json(
       records.map((record) => ({
         _id: record._id,
         student_id: record.student_id._id,
         studentName: record.student_id.name,
+        group: record.student_id.group,
+        specialty: record.student_id.specialty,
         event_name: record.event_name,
         timestamp: record.timestamp,
         scanned_by: record.scanned_by,
+        school_id: record.school_id,
       }))
     );
   } catch (err) {

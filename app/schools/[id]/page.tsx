@@ -439,10 +439,10 @@ function StudentsTab({ schoolId }: { schoolId: string }) {
       let updatedStudent: Student | null = null;
       if (editingStudent) {
         updatedStudent = await updateStudent(editingStudent.id, studentData, token);
-        toast.success(`Студент ${data.name} успешно обновлен`);
+        toast.success(`Учащийся ${data.name} успешно обновлен`);
       } else {
         updatedStudent = await addStudent(studentData, token);
-        toast.success(`Студент ${data.name} успешно добавлен`);
+        toast.success(`Учащийся ${data.name} успешно добавлен`);
       }
       setIsAddOpen(false);
       setEditingStudent(null);
@@ -467,7 +467,7 @@ function StudentsTab({ schoolId }: { schoolId: string }) {
     try {
       const success = await deleteStudent(deletingStudent.id, token);
       if (success) {
-        toast.success(`Студент ${deletingStudent.name} успешно удален`);
+        toast.success(`Учащийся ${deletingStudent.name} успешно удален`);
         setDeletingStudent(null);
         await loadStudents(token);
       } else {
@@ -1136,7 +1136,7 @@ function EventsTab({ schoolId }: { schoolId: string }) {
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead className="w-[30%]">Студент</TableHead>
+                          <TableHead className="w-[30%]">Учащийся</TableHead>
                           <TableHead className="w-[30%]">Время</TableHead>
                           <TableHead className="w-[20%]">Сканировал</TableHead>
                           <TableHead className="w-[20%]">Действия</TableHead>
@@ -1235,7 +1235,7 @@ export default function SchoolDetails() {
             <TabsTrigger value="admins">Админы школы</TabsTrigger>
             <TabsTrigger value="teachers">Преподаватели</TabsTrigger>
             <TabsTrigger value="parents">Родители</TabsTrigger>
-            <TabsTrigger value="students">Студенты</TabsTrigger>
+            <TabsTrigger value="students">Учащиеся</TabsTrigger>
             <TabsTrigger value="events">Мероприятия</TabsTrigger>
           </TabsList>
           <TabsContent value="admins">

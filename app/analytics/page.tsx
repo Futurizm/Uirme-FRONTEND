@@ -137,7 +137,7 @@ export default function AnalyticsPage() {
               <div className="space-y-2">
                 <p>Преподаватели: {analytics.usersByRole.teachers}</p>
                 <p>Родители: {analytics.usersByRole.parents}</p>
-                <p>Студенты: {analytics.usersByRole.students}</p>
+                <p>Учащиеся: {analytics.usersByRole.students}</p>
                 <p>Главные админы: {analytics.usersByRole.mainAdmins}</p>
                 <p>Школьные админы:</p>
                 <ul className="list-disc pl-6">

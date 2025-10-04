@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { GraduationCap, AlertCircle, LogOut } from "lucide-react";
+import { GraduationCap, AlertCircle } from "lucide-react";
 import type { UserRole } from "@/lib/types";
 
 const API_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000/api";
@@ -57,18 +57,15 @@ export default function LoginPage() {
       }
 
       localStorage.setItem("token", data.token);
+      // Диспатчим событие tokenChange, чтобы SidebarClient обновил состояние
+      window.dispatchEvent(new Event("tokenChange"));
+      setLoading(false);
       router.push("/");
-      router.refresh();
     } catch (err: any) {
       console.error("[v0] Login error:", err);
       setError(err.message || "Произошла ошибка. Попробуйте снова.");
       setLoading(false);
     }
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    router.push("/login");
   };
 
   const roleOptions = [
@@ -86,7 +83,7 @@ export default function LoginPage() {
           <div className="inline-flex items-center justify-center w-16 h-16 bg-primary rounded-full mb-4">
             <GraduationCap className="w-8 h-8 text-primary-foreground" />
           </div>
-          <h1 className="text-3xl font-bold text-foreground mb-2">Студенческий портал</h1>
+          <h1 className="text-3xl font-bold text-foreground mb-2">Uirme</h1>
           <p className="text-muted-foreground">Система контроля посещаемости</p>
         </div>
         <Card className="border-2 border-border shadow-lg">

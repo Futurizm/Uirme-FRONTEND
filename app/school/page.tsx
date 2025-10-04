@@ -228,9 +228,11 @@ function UsersSection({ schoolId, role, students }: { schoolId: string; role: st
         <h2 className="text-xl font-bold">{roleLabel}</h2>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button>
-              <Plus className="h-4 w-4 mr-2" /> Добавить
-            </Button>
+            { role === "main_admin" &&
+              <Button>
+                <Plus className="h-4 w-4 mr-2" /> Добавить
+              </Button>
+            }
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
@@ -1122,7 +1124,7 @@ function EventsSection({ schoolId }: { schoolId: string }) {
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead className="w-[30%]">Студент</TableHead>
+                          <TableHead className="w-[30%]">Учащийся</TableHead>
                           <TableHead className="w-[30%]">Время</TableHead>
                           <TableHead className="w-[20%]">Сканировал</TableHead>
                           <TableHead className="w-[20%]">Действия</TableHead>
@@ -1206,7 +1208,7 @@ export default function SchoolAdminDashboard() {
       setStudents(data);
     } catch (err) {
       console.error("Error fetching students:", err);
-      toast.error("Ошибка загрузки студентов");
+      toast.error("Ошибка загрузки учащихся");
     }
   };
 
@@ -1222,9 +1224,7 @@ export default function SchoolAdminDashboard() {
             <p className="text-muted-foreground">Управление сущностями школы</p>
           </div>
           <div className="flex gap-2">
-            <Link href="/schools">
-              <Button variant="outline">← Назад к школам</Button>
-            </Link>
+            
             <Button
               variant="outline"
               onClick={() => {

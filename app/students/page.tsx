@@ -142,14 +142,14 @@ export default function StudentsPage() {
       if (editingStudent) {
         const updatedStudent = await updateStudent(editingStudent.id, data, token);
         if (updatedStudent) {
-          toast.success(`Студент ${data.name} успешно обновлен`);
+          toast.success(`Учащийся ${data.name} успешно обновлен`);
         } else {
           throw new Error("Failed to update student");
         }
       } else {
         const newStudent = await addStudent(data, token);
         if (newStudent) {
-          toast.success(`Студент ${data.name} успешно добавлен`);
+          toast.success(`Учащийся ${data.name} успешно добавлен`);
         } else {
           throw new Error("Failed to add student");
         }
@@ -180,7 +180,7 @@ export default function StudentsPage() {
       try {
         const success = await deleteStudent(deletingStudent.id, token);
         if (success) {
-          toast.success(`Студент ${deletingStudent.name} успешно удален`);
+          toast.success(`Учащийся ${deletingStudent.name} успешно удален`);
           setDeletingStudent(null);
           await loadStudents();
         } else {

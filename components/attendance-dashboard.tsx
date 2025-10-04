@@ -207,45 +207,6 @@ export function AttendanceDashboard({ attendanceRecords, students, events }: Att
   return (
     <div className="space-y-6">
       {/* Filters */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <BarChart3 className="h-5 w-5" />
-            Аналитика посещаемости
-          </CardTitle>
-          <CardDescription>Детальная статистика и визуализация данных посещаемости</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex gap-4">
-            <div className="flex-1">
-              <Select value={selectedPeriod} onValueChange={setSelectedPeriod}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Выберите период" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Все время</SelectItem>
-                  <SelectItem value="week">Последняя неделя</SelectItem>
-                  <SelectItem value="month">Последний месяц</SelectItem>
-                  <SelectItem value="today">Сегодня</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex-1">
-              <Select value={selectedClass} onValueChange={setSelectedClass}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Выберите класс" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Все классы</SelectItem>
-                  <SelectItem value="10А">10А</SelectItem>
-                  <SelectItem value="10Б">10Б</SelectItem>
-                  <SelectItem value="11А">11А</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
 
       {/* Key Metrics */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">

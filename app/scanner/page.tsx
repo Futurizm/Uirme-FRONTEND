@@ -80,7 +80,7 @@ export default function ScannerPage() {
       // Fetch student by QR code
       const student = await getStudentByqr_code(qrData, token);
       if (!student) {
-        throw new Error("Студент не найден по QR-коду");
+        throw new Error("Учащийся не найден по QR-коду");
       }
 
       // Check if attendance already exists
@@ -106,7 +106,7 @@ export default function ScannerPage() {
       const message = error.message.includes("unique_student_event")
         ? `Посещение для этого школьника уже отмечено для ${activeEvents.find((e) => e.id === selectedEvent)?.name || "мероприятия"}`
         : error.message.includes("Student not found")
-        ? "Студент не найден по этому QR-коду"
+        ? "Учащийся не найден по этому QR-коду"
         : error.message.includes("Invalid student_id")
         ? "Недействительный идентификатор школьника"
         : "Ошибка при обработке QR-кода";

@@ -476,7 +476,7 @@ export default function EventsPage() {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead className="w-[30%]">Студент</TableHead>
+                            <TableHead className="w-[30%]">Учащийся</TableHead>
                             <TableHead className="w-[30%]">Время</TableHead>
                             <TableHead className="w-[20%]">Сканировал</TableHead>
                             <TableHead className="w-[20%]">Действия</TableHead>

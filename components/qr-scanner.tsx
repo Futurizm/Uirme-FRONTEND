@@ -128,10 +128,10 @@ export function QRScanner({ onScanSuccess, selectedEvent }: QRScannerProps) {
       if (!student) {
         setScanResult({
           success: false,
-          message: "Студент не найден",
+          message: "Учащийся не найден",
           timestamp: new Date(),
         });
-        toast.error("Студент не найден");
+        toast.error("Учащийся не найден");
         setScanning(true);
         return;
       }

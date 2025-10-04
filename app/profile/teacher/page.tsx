@@ -212,7 +212,7 @@ export default function TeacherProfilePage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Студент</TableHead>
+                    <TableHead>Учащийся</TableHead>
                     <TableHead>Время посещения</TableHead>
                   </TableRow>
                 </TableHeader>

@@ -11,6 +11,8 @@ import { BarChart3, Users, Calendar } from "lucide-react";
 import Link from "next/link";
 import type { AttendanceRecord, Student, Event, User, School } from "@/lib/types";
 import * as XLSX from "xlsx";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 
 export default function ReportsPage() {
   const router = useRouter();
@@ -20,6 +22,8 @@ export default function ReportsPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [schools, setSchools] = useState<School[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedSchoolId, setSelectedSchoolId] = useState<string>("all");
+  const [selectedPeriod, setSelectedPeriod] = useState<"all" | "week" | "month" | "year">("all");
 
   useEffect(() => {
     const token = localStorage.getItem("token");
@@ -61,33 +65,147 @@ export default function ReportsPage() {
     return <div className="min-h-screen bg-background flex items-center justify-center">Загрузка...</div>;
   }
 
-  const todayAttendance = attendanceRecords.filter(
+  // Compute filtered data
+  let filteredStudents = students;
+  let filteredEvents = events;
+  let filteredAttendance = attendanceRecords;
+  let filteredUsers = users;
+  const effectiveSchoolId = selectedSchoolId !== "all" ? selectedSchoolId : null;
+
+  if (effectiveSchoolId) {
+    filteredStudents = students.filter((s) => s.school_id === effectiveSchoolId);
+    filteredEvents = events.filter((e) => e.school_id === effectiveSchoolId);
+    filteredAttendance = attendanceRecords.filter((a) =>
+      filteredStudents.some((s) => s.id === a.student_id)
+    );
+    filteredUsers = users.filter((u) => u.school_id === effectiveSchoolId);
+  }
+
+  if (selectedPeriod !== "all") {
+    let days = 0;
+    switch (selectedPeriod) {
+      case "week":
+        days = 7;
+        break;
+      case "month":
+        days = 30;
+        break;
+      case "year":
+        days = 365;
+        break;
+    }
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - days);
+    filteredAttendance = filteredAttendance.filter((record) => record.timestamp >= startDate);
+  }
+
+  const todayAttendance = filteredAttendance.filter(
     (record) => record.timestamp.toDateString() === new Date().toDateString()
   );
 
-  const attendanceByEvent = events.map((event) => ({
+  const attendanceByEvent = filteredEvents.map((event) => ({
     event,
-    count: attendanceRecords.filter((record) => record.event_name === event.name).length,
+    count: filteredAttendance.filter((record) => record.event_name === event.name).length,
   }));
 
-  const attendanceByStudent = students.map((student) => ({
-    student,
-    count: attendanceRecords.filter((record) => record.student_id === student.id).length,
-  }));
+  const schoolAdmins = filteredUsers.filter((u) => u.role === "school_admin");
+  const teachers = filteredUsers.filter((u) => u.role === "teacher");
+  const parents = filteredUsers.filter((u) => u.role === "parent");
+  const activeEvents = filteredEvents.filter((e) => e.is_active);
 
-  const schoolAdmins = users.filter((u) => u.role === "school_admin");
-  const teachers = users.filter((u) => u.role === "teacher");
-  const parents = users.filter((u) => u.role === "parent");
-  const activeEvents = events.filter((e) => e.is_active);
-
-  const totalAttendance = attendanceRecords.length;
-  const totalPossible = students.length * activeEvents.length;
+  const totalAttendance = filteredAttendance.length;
+  const totalPossible = filteredStudents.length * activeEvents.length;
   const overallAttendance = totalPossible > 0 ? ((totalAttendance / totalPossible) * 100).toFixed(2) : "0";
 
   const schoolMap = new Map(schools.map((s) => [s.id, s.name]));
 
   const handleExcelExport = () => {
+    // Recompute filtered inside export for consistency
+    let filteredStudents = students;
+    let filteredEvents = events;
+    let filteredAttendance = attendanceRecords;
+    let filteredUsers = users;
+    let filteredSchools = schools;
+    const effectiveSchoolId = selectedSchoolId !== "all" ? selectedSchoolId : null;
+
+    if (effectiveSchoolId) {
+      filteredSchools = schools.filter((s) => s.id === effectiveSchoolId);
+      filteredStudents = students.filter((s) => s.school_id === effectiveSchoolId);
+      filteredEvents = events.filter((e) => e.school_id === effectiveSchoolId);
+      filteredAttendance = attendanceRecords.filter((a) =>
+        filteredStudents.some((s) => s.id === a.student_id)
+      );
+      filteredUsers = users.filter((u) => u.school_id === effectiveSchoolId);
+    }
+
+    if (selectedPeriod !== "all") {
+      let days = 0;
+      switch (selectedPeriod) {
+        case "week":
+          days = 7;
+          break;
+        case "month":
+          days = 30;
+          break;
+        case "year":
+          days = 365;
+          break;
+      }
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - days);
+      filteredAttendance = filteredAttendance.filter((record) => record.timestamp >= startDate);
+    }
+
+    const teachers = filteredUsers.filter((u) => u.role === "teacher");
+    console.log(teachers)
+    const teacherMap = new Map(teachers.map((t) => [t.id, t.name || t.email]));
+
+    // Prepare the main data for the desired structure
+    const mainData = [];
+    filteredSchools.forEach((school) => {
+      const schoolEvents = filteredEvents.filter((e) => e.school_id === school.id);
+      schoolEvents.forEach((event) => {
+        const trainer = teacherMap.get(event.teacher_id) || "Неизвестно";
+        const attendanceCount = filteredAttendance.filter((a) => a.event_name === event.name).length;
+        mainData.push({
+          Школа: school.name,
+          Мероприятие: event.name,
+          Тренер: trainer,
+          "Кол-во детей": attendanceCount,
+          Период: selectedPeriod === "all" ? "Весь период" : selectedPeriod === "week" ? "Неделя" : selectedPeriod === "month" ? "Месяц" : "Год",
+        });
+      });
+    });
+
     const wb = XLSX.utils.book_new();
+
+    // Main sheet with desired structure
+    const wsMain = XLSX.utils.json_to_sheet(mainData);
+    XLSX.utils.book_append_sheet(wb, wsMain, "Основной Отчет");
+
+    // Optionally keep other sheets if needed, but since user wants this structure, perhaps only this
+    // But to be comprehensive, add the previous ones as additional sheets
+
+    const schoolAdmins = filteredUsers.filter((u) => u.role === "school_admin");
+    const parents = filteredUsers.filter((u) => u.role === "parent");
+    const activeEvents = filteredEvents.filter((e) => e.is_active);
+
+    const totalAttendance = filteredAttendance.length;
+    const totalPossible = filteredStudents.length * activeEvents.length;
+    const overallAttendance = totalPossible > 0 ? ((totalAttendance / totalPossible) * 100).toFixed(2) : "0";
+
+    // Additional maps for enhanced data
+    const studentMap = new Map(filteredStudents.map((s) => [s.id, s.name]));
+    const eventTeacherMap = new Map(
+      filteredEvents.map((e) => [e.name, teacherMap.get(e.teacher_id) || "Неизвестно"])
+    );
+    const parentMap = new Map<string, string[]>();
+    parents.forEach((p) => {
+      p.children?.forEach((childId: string) => {
+        if (!parentMap.has(childId)) parentMap.set(childId, []);
+        parentMap.get(childId)!.push(p.name || p.email);
+      });
+    });
 
     // Summary sheet
     const summaryData = [
@@ -95,7 +213,7 @@ export default function ReportsPage() {
       ["Админы школ", schoolAdmins.length],
       ["Преподаватели", teachers.length],
       ["Родители", parents.length],
-      ["Школьники", students.length],
+      ["Школьники", filteredStudents.length],
       ["Активные события", activeEvents.length],
       ["Отметки", totalAttendance],
       ["Общая посещаемость %", overallAttendance],
@@ -131,20 +249,21 @@ export default function ReportsPage() {
       Email: u.email,
       Name: u.name,
       School: u.school?.name || schoolMap.get(u.school_id || "") || "",
-      Children: u.children?.join(", ") || "",
+      Children: u.children?.map((id: string) => studentMap.get(id) || id).join(", ") || "",
       Created: u.createdAt.toLocaleDateString("ru-RU"),
     }));
     const wsParents = XLSX.utils.json_to_sheet(parentsData);
     XLSX.utils.book_append_sheet(wb, wsParents, "Родители");
 
     // Students sheet
-    const studentsData = students.map((s) => ({
+    const studentsData = filteredStudents.map((s) => ({
       ID: s.id,
       Name: s.name,
       Group: s.group,
       Specialty: s.specialty,
       QR_Code: s.qr_code,
       School: schoolMap.get(s.school_id) || "",
+      Parents: parentMap.get(s.id)?.join(", ") || "",
       Created: s.createdAt.toLocaleDateString("ru-RU"),
     }));
     const wsStudents = XLSX.utils.json_to_sheet(studentsData);
@@ -157,18 +276,21 @@ export default function ReportsPage() {
       Description: e.description || "",
       Schedule: e.schedule.map((sc) => `${sc.dayOfWeek} ${sc.startTime}-${sc.endTime}`).join("; "),
       School: schoolMap.get(e.school_id) || "",
+      Teacher: teacherMap.get(e.teacher_id) || "",
     }));
     const wsEvents = XLSX.utils.json_to_sheet(eventsData);
     XLSX.utils.book_append_sheet(wb, wsEvents, "Активные события");
 
     // Attendance Records sheet
-    const attendanceData = attendanceRecords.map((a) => ({
+    const attendanceData = filteredAttendance.map((a) => ({
       ID: a.id,
       Student_ID: a.student_id,
       Student_Name: a.studentName,
       Event_Name: a.event_name,
       Timestamp: a.timestamp.toLocaleString("ru-RU"),
       Scanned_By: a.scanned_by,
+      Trainer: eventTeacherMap.get(a.event_name) || "",
+      Parents: parentMap.get(a.student_id)?.join(", ") || "",
     }));
     const wsAttendance = XLSX.utils.json_to_sheet(attendanceData);
     XLSX.utils.book_append_sheet(wb, wsAttendance, "Отметки");
@@ -191,6 +313,40 @@ export default function ReportsPage() {
           </Button>
         </div>
 
+        {/* Filters */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+          <div>
+            <Label htmlFor="school">Школа</Label>
+            <Select value={selectedSchoolId} onValueChange={setSelectedSchoolId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Выберите школу" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Все школы</SelectItem>
+                {schools.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="period">Период</Label>
+            <Select value={selectedPeriod} onValueChange={setSelectedPeriod}>
+              <SelectTrigger>
+                <SelectValue placeholder="Выберите период" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Весь период</SelectItem>
+                <SelectItem value="week">Неделя</SelectItem>
+                <SelectItem value="month">Месяц</SelectItem>
+                <SelectItem value="year">Год</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
         {/* Statistics Overview */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           <Card className="flex flex-col">
@@ -199,7 +355,7 @@ export default function ReportsPage() {
               <Users className="h-4 w-4 text-muted-foreground flex-shrink-0" />
             </CardHeader>
             <CardContent className="flex-grow">
-              <div className="text-2xl font-bold text-primary">{students.length}</div>
+              <div className="text-2xl font-bold text-primary">{filteredStudents.length}</div>
             </CardContent>
           </Card>
 
@@ -209,7 +365,7 @@ export default function ReportsPage() {
               <Calendar className="h-4 w-4 text-muted-foreground flex-shrink-0" />
             </CardHeader>
             <CardContent className="flex-grow">
-              <div className="text-2xl font-bold text-primary">{events.length}</div>
+              <div className="text-2xl font-bold text-primary">{filteredEvents.length}</div>
             </CardContent>
           </Card>
 
@@ -219,7 +375,7 @@ export default function ReportsPage() {
               <BarChart3 className="h-4 w-4 text-muted-foreground flex-shrink-0" />
             </CardHeader>
             <CardContent className="flex-grow">
-              <div className="text-2xl font-bold text-primary">{attendanceRecords.length}</div>
+              <div className="text-2xl font-bold text-primary">{filteredAttendance.length}</div>
             </CardContent>
           </Card>
 
@@ -246,7 +402,7 @@ export default function ReportsPage() {
             <CardDescription>Статистика посещений для каждого мероприятия</CardDescription>
           </CardHeader>
           <CardContent>
-            {events.length > 0 ? (
+            {filteredEvents.length > 0 ? (
               <div className="space-y-3">
                 {attendanceByEvent.map(({ event, count }) => (
                   <div
@@ -279,9 +435,9 @@ export default function ReportsPage() {
             <CardDescription>Недавние записи посещаемости</CardDescription>
           </CardHeader>
           <CardContent>
-            {attendanceRecords.length > 0 ? (
+            {filteredAttendance.length > 0 ? (
               <div className="space-y-2">
-                {attendanceRecords
+                {filteredAttendance
                   .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
                   .slice(0, 10)
                   .map((record) => (

@@ -1,4 +1,3 @@
-// components/sidebar.tsx
 "use client";
 
 import Link from "next/link";
@@ -6,12 +5,16 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Home, Users, QrCode, Calendar, BarChart3, FileText, Menu, X, School, User, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { jwtDecode } from "jwt-decode";
+import { useState } from "react";
 import type { UserRole } from "@/lib/types";
 
-const getNavigation = (role: UserRole, schoolId: string | null) => {
+interface SidebarProps {
+  role: UserRole | "";
+  schoolId: string | null;
+  onLogout: () => void;
+}
+
+const getNavigation = (role: UserRole | "", schoolId: string | null) => {
   switch (role) {
     case "teacher":
       return [
@@ -46,31 +49,9 @@ const getNavigation = (role: UserRole, schoolId: string | null) => {
   }
 };
 
-export function Sidebar() {
+export function Sidebar({ role, schoolId, onLogout }: SidebarProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [role, setRole] = useState<UserRole | "">("");
-  const [schoolId, setSchoolId] = useState<string | null>(null);
-
-  useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (token) {
-      try {
-        const decoded: any = jwtDecode(token);
-        setRole(decoded.role);
-        setSchoolId(decoded.school_id || null);
-      } catch (err) {
-        console.error("Error decoding token:", err);
-      }
-    }
-  }, []);
-
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    setIsMobileMenuOpen(false);
-    router.push("/login");
-  };
 
   const navigation = getNavigation(role, schoolId);
 
@@ -141,7 +122,7 @@ export function Sidebar() {
             <Button
               variant="ghost"
               className="w-full justify-start text-gray-700 hover:bg-gray-100"
-              onClick={handleLogout}
+              onClick={onLogout}
             >
               <LogOut className="h-4 w-4 mr-2" />
               Выйти

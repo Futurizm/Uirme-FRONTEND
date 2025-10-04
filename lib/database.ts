@@ -224,7 +224,10 @@ export async function deleteStudent(id: string, token: string): Promise<boolean>
   return res.ok;
 }
 
-export async function getAllAttendanceRecords(token: string): Promise<AttendanceRecord[]> {
+export async function getAllAttendanceRecords(token: string, schoolId?: string, period?: 'week' | 'month' | 'year' | 'all'): Promise<AttendanceRecord[]> {
+  if (schoolId && period) {
+    return getAttendanceBySchoolAndPeriod(schoolId, period, token);
+  }
   const res = await fetch(`${API_URL}/attendance`, {
     headers: {
       Authorization: `Bearer ${token}`,
@@ -629,6 +632,7 @@ export async function getAllUsers(token: string, schoolId?: string, role?: strin
     email: user.email,
     role: user.role,
     school_id: user.school_id?._id,
+    name: user.name || "", // Explicitly include name, default to empty string if undefined
     school: user.school_id ? { id: user.school_id._id, name: user.school_id.name } : undefined,
     createdAt: new Date(user.created_at),
   }));
@@ -874,4 +878,33 @@ export async function deleteEvent(id: string, token: string): Promise<boolean> {
     throw new Error(`Error deleting event: ${res.status} ${res.statusText} - ${errorData.error || "Unknown error"}`);
   }
   return res.ok;
+}
+
+export async function getAttendanceBySchoolAndPeriod(schoolId: string, period: 'week' | 'month' | 'year' | 'all', token: string): Promise<AttendanceRecord[]> {
+  let url = `${API_URL}/attendance?school_id=${schoolId}`;
+  if (period !== 'all') {
+    url += `&period=${period}`;
+  }
+  const res = await fetch(url, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+  });
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({ error: "Unknown error" }));
+    throw new Error(`Error fetching attendance: ${res.status} ${res.statusText} - ${errorData.error || "Unknown error"}`);
+  }
+  const records = await res.json();
+  return records.map((record: any) => ({
+    id: record._id,
+    student_id: record.student_id,
+    studentName: record.studentName,
+    group: record.group, // ДОБАВЛЕНО
+    specialty: record.specialty, // ДОБАВЛЕНО
+    event_name: record.event_name,
+    timestamp: new Date(record.timestamp),
+    scanned_by: record.scanned_by,
+    school_id: record.school_id,
+  }));
 }

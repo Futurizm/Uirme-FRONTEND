@@ -5,6 +5,7 @@ const attendanceSchema = new mongoose.Schema({
   event_name: { type: String, required: true },
   timestamp: { type: Date, default: Date.now },
   scanned_by: { type: String, required: true },
+  school_id: { type: mongoose.Schema.Types.ObjectId, ref: 'School', required: true }, // Добавьте это
   studentName: { type: String }, // Optional field for convenience
 });
 

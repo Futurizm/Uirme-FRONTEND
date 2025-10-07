@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect } from "react";
@@ -24,11 +23,13 @@ import QRCode from "qrcode";
 import {
   getUsersBySchoolAndRole,
   addUser,
+  updateUser,
   deleteUser,
   getStudentsBySchool,
   addStudent,
   updateStudent,
   deleteStudent,
+  deleteEvent,
   getEventsBySchool,
   addEvent,
   updateEvent,
@@ -104,7 +105,7 @@ interface SchoolDetail {
 
 const userSchema = z.object({
   email: z.string().email("Неверный email").min(1, "Email обязателен"),
-  password: z.string().min(8, "Пароль минимум 8 символов"),
+  password: z.string().min(8, "Пароль минимум 8 символов").optional(),
   name: z.string().min(1, "Имя обязательно для этой роли"),
 });
 
@@ -127,7 +128,9 @@ function UsersTab({ schoolId, role }: { schoolId: string; role: string }) {
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [token, setToken] = useState<string | null>(null);
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
   const [isAddChildDialogOpen, setIsAddChildDialogOpen] = useState(false);
   const [selectedParent, setSelectedParent] = useState<User | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState<string>("");
@@ -175,14 +178,30 @@ function UsersTab({ schoolId, role }: { schoolId: string; role: string }) {
   const handleCreateOrUpdateUser = async (data: UserFormData) => {
     if (!token) return;
     try {
-      await addUser({ email: data.email, password: data.password, role, school_id: schoolId, name: data.name }, token);
-      await fetchUsers(token);
-      setIsDialogOpen(false);
+      if (editingUser) {
+        // Update user
+        const updateData: { email?: string; password?: string; name?: string } = {
+          email: data.email,
+          name: data.name,
+        };
+        if (data.password) {
+          updateData.password = data.password;
+        }
+        await updateUser(editingUser.id, updateData, token);
+        toast.success("Пользователь обновлён");
+        setIsEditDialogOpen(false);
+        setEditingUser(null);
+      } else {
+        // Create user
+        await addUser({ email: data.email, password: data.password!, role, school_id: schoolId, name: data.name }, token);
+        toast.success("Пользователь создан");
+        setIsAddDialogOpen(false);
+      }
       form.reset();
-      toast.success("Пользователь создан");
+      await fetchUsers(token);
     } catch (err) {
-      console.error("Error creating user:", err);
-      toast.error("Ошибка создания пользователя");
+      console.error("Error saving user:", err);
+      toast.error(editingUser ? "Ошибка обновления пользователя" : "Ошибка создания пользователя");
     }
   };
 
@@ -222,7 +241,7 @@ function UsersTab({ schoolId, role }: { schoolId: string; role: string }) {
         <h2 className="text-xl font-bold">
           Список {role === 'teacher' ? 'преподавателей' : role === 'parent' ? 'родителей' : 'админов школы'}
         </h2>
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
           <DialogTrigger asChild>
             <Button><Plus className="h-4 w-4 mr-2" /> Добавить</Button>
           </DialogTrigger>
@@ -291,14 +310,46 @@ function UsersTab({ schoolId, role }: { schoolId: string; role: string }) {
                 </div>
               )}
               <div className="flex gap-2 mt-2">
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    toast.info("Редактирование в разработке");
-                  }}
-                >
-                  <Edit className="h-4 w-4 mr-2" /> Редактировать
-                </Button>
+                <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+                  <DialogTrigger asChild>
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setEditingUser(user);
+                        form.reset({
+                          email: user.email,
+                          name: user.name || "",
+                          password: "",
+                        });
+                      }}
+                    >
+                      <Edit className="h-4 w-4 mr-2" /> Редактировать
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Редактировать {role === 'teacher' ? 'Преподавателя' : role === 'parent' ? 'Родителя' : 'Админа школы'}</DialogTitle>
+                    </DialogHeader>
+                    <form onSubmit={form.handleSubmit(handleCreateOrUpdateUser)} className="space-y-4">
+                      <div>
+                        <Label htmlFor="name">ФИО</Label>
+                        <Input id="name" {...form.register("name")} />
+                        {form.formState.errors.name && <p className="text-red-500 text-sm">{form.formState.errors.name.message}</p>}
+                      </div>
+                      <div>
+                        <Label htmlFor="email">Email</Label>
+                        <Input id="email" {...form.register("email")} />
+                        {form.formState.errors.email && <p className="text-red-500 text-sm">{form.formState.errors.email.message}</p>}
+                      </div>
+                      <div>
+                        <Label htmlFor="password">Новый пароль (оставьте пустым, чтобы не менять)</Label>
+                        <Input id="password" type="password" {...form.register("password")} />
+                        {form.formState.errors.password && <p className="text-red-500 text-sm">{form.formState.errors.password.message}</p>}
+                      </div>
+                      <Button type="submit">Сохранить</Button>
+                    </form>
+                  </DialogContent>
+                </Dialog>
                 <Button variant="destructive" onClick={() => handleDeleteUser(user.id)}>
                   <Trash2 className="h-4 w-4 mr-2" /> Удалить
                 </Button>

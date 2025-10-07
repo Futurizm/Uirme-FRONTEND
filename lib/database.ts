@@ -908,3 +908,32 @@ export async function getAttendanceBySchoolAndPeriod(schoolId: string, period: '
     school_id: record.school_id,
   }));
 }
+
+export async function updateUser(id: string, data: { email?: string; password?: string; name?: string }, token: string): Promise<User | null> {
+  try {
+    const res = await fetch(`${API_URL}/users/${id}`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const errorData = await res.json();
+      throw new Error(errorData.message || "Failed to update user");
+    }
+    const updatedUser = await res.json();
+    return {
+      id: updatedUser._id,
+      email: updatedUser.email,
+      role: updatedUser.role,
+      createdAt: new Date(updatedUser.createdAt),
+      name: updatedUser.name,
+      children: updatedUser.children || [],
+    };
+  } catch (error: any) {
+    console.error("Error updating user:", error);
+    throw error;
+  }
+}

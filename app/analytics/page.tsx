@@ -21,7 +21,7 @@ interface AnalyticsData {
   totalStudents: number;
   totalEvents: number;
   totalAttendance: number;
-  attendanceBySchool: { school: string; attendanceCount: number }[];
+  attendanceBySchool: { schoolName: string; count: number }[]; // Изменено
 }
 
 const API_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
@@ -53,6 +53,7 @@ export default function AnalyticsPage() {
         return;
       }
       const data = await response.json();
+      console.log(data)
       setAnalytics(data);
     } catch (err) {
       console.error("Error fetching analytics:", err);
@@ -160,8 +161,8 @@ export default function AnalyticsPage() {
             <CardContent>
               <div className="space-y-2">
                 {analytics.attendanceBySchool.map((school) => (
-                  <p key={school.school}>
-                    {school.school}: {school.attendanceCount} отметок
+                  <p key={school.schoolName}>
+                    {school.schoolName}: {school.count} отметок
                   </p>
                 ))}
               </div>

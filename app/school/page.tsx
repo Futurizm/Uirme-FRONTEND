@@ -23,6 +23,7 @@ import QRCode from "qrcode"
 import {
   getUsersBySchoolAndRole,
   addUser,
+  updateUser,
   deleteUser,
   getStudentsBySchool,
   addStudent,
@@ -94,7 +95,7 @@ interface SchoolDetail {
 
 const userSchema = z.object({
   email: z.string().email("Неверный email").min(1, "Email обязателен"),
-  password: z.string().min(8, "Пароль минимум 8 символов"),
+  password: z.string().min(8, "Пароль минимум 8 символов").optional(),
   name: z.string().min(1, "Имя обязательно"),
 })
 
@@ -124,16 +125,15 @@ const dayNamesRu: { [key: string]: string } = {
 
 // Users Section Component
 function UsersSection({ schoolId, role, students }: { schoolId: string; role: string; students: Student[] }) {
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [token, setToken] = useState<string | null>(null);
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [isAddChildDialogOpen, setIsAddChildDialogOpen] = useState(false);
-  const [selectedParent, setSelectedParent] = useState<User | null>(null);
-  const [selectedStudentId, setSelectedStudentId] = useState<string>("");
-
-
-  console.log(students)
+  const [users, setUsers] = useState<User[]>([])
+  const [loading, setLoading] = useState(true)
+  const [token, setToken] = useState<string | null>(null)
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
+  const [editingUser, setEditingUser] = useState<User | null>(null)
+  const [isAddChildDialogOpen, setIsAddChildDialogOpen] = useState(false)
+  const [selectedParent, setSelectedParent] = useState<User | null>(null)
+  const [selectedStudentId, setSelectedStudentId] = useState<string>("")
 
   // Initialize form with react-hook-form
   const form = useForm<UserFormData>({
@@ -143,102 +143,118 @@ function UsersSection({ schoolId, role, students }: { schoolId: string; role: st
       password: "",
       name: "",
     },
-  });
+  })
 
   useEffect(() => {
-    const t = localStorage.getItem("token");
+    const t = localStorage.getItem("token")
     if (t) {
-      setToken(t);
-      fetchUsers(t);
+      setToken(t)
+      fetchUsers(t)
     }
-  }, [schoolId, role]);
+  }, [schoolId, role])
 
   const fetchUsers = async (t: string) => {
     try {
-      const data = await getUsersBySchoolAndRole(schoolId, role, t);
-      setUsers(data);
+      const data = await getUsersBySchoolAndRole(schoolId, role, t)
+      setUsers(data)
     } catch (err) {
-      console.error(`Error fetching ${role}:`, err);
+      console.error(`Error fetching ${role}:`, err)
       toast.error(
         `Ошибка загрузки ${role === "teacher" ? "преподавателей" : role === "parent" ? "родителей" : "админов"}`,
-      );
+      )
     } finally {
-      setLoading(false);
+      setLoading(false)
     }
-  };
+  }
 
-  const handleCreateUser = async (data: UserFormData) => {
+  const handleCreateOrUpdateUser = async (data: UserFormData) => {
     if (!token) {
-      toast.error("Токен не найден. Войдите в систему.");
-      return;
+      toast.error("Токен не найден. Войдите в систему.")
+      return
     }
     if (!schoolId) {
-      toast.error("Идентификатор школы не указан.");
-      return;
+      toast.error("Идентификатор школы не указан.")
+      return
     }
     try {
-      await addUser(
-        { email: data.email, password: data.password, role, school_id: schoolId, name: data.name },
-        token,
-      );
-      await fetchUsers(token);
-      setIsDialogOpen(false);
-      form.reset();
-      toast.success("Пользователь создан");
+      if (editingUser) {
+        // Update user
+        const updateData: { email?: string; password?: string; name?: string } = {
+          email: data.email,
+          name: data.name,
+        }
+        if (data.password) {
+          updateData.password = data.password
+        }
+        await updateUser(editingUser.id, updateData, token)
+        toast.success("Пользователь обновлён")
+        setIsEditDialogOpen(false)
+        setEditingUser(null)
+      } else {
+        // Create user
+        await addUser(
+          { email: data.email, password: data.password!, role, school_id: schoolId, name: data.name },
+          token,
+        )
+        toast.success("Пользователь создан")
+        setIsAddDialogOpen(false)
+      }
+      form.reset()
+      await fetchUsers(token)
     } catch (err: any) {
-      console.error("Error creating user:", err);
-      toast.error(`Ошибка создания пользователя: ${err.message || "Неизвестная ошибка"}`);
+      console.error("Error saving user:", err)
+      toast.error(editingUser ? "Ошибка обновления пользователя" : "Ошибка создания пользователя")
     }
-  };
+  }
 
   const handleDeleteUser = async (id: string) => {
-    if (!token) return;
+    if (!token) return
     try {
-      await deleteUser(id, token);
-      await fetchUsers(token);
-      toast.success("Пользователь удалён");
+      await deleteUser(id, token)
+      await fetchUsers(token)
+      toast.success("Пользователь удалён")
     } catch (err) {
-      console.error("Error deleting user:", err);
-      toast.error("Ошибка удаления");
+      console.error("Error deleting user:", err)
+      toast.error("Ошибка удаления")
     }
-  };
+  }
 
   const handleAddChild = async () => {
-    if (!token || !selectedParent || !selectedStudentId) return;
+    if (!token || !selectedParent || !selectedStudentId) return
     try {
-      await addChildToParent(selectedParent.id, selectedStudentId, token);
-      toast.success("Ребёнок успешно добавлен к родителю");
-      setIsAddChildDialogOpen(false);
-      setSelectedStudentId("");
-      await fetchUsers(token);
+      await addChildToParent(selectedParent.id, selectedStudentId, token)
+      toast.success("Ребёнок успешно добавлен к родителю")
+      setIsAddChildDialogOpen(false)
+      setSelectedStudentId("")
+      await fetchUsers(token)
     } catch (err) {
-      console.error("Error adding child:", err);
-      toast.error("Ошибка при добавлении ребёнка");
+      console.error("Error adding child:", err)
+      toast.error("Ошибка при добавлении ребёнка")
     }
-  };
+  }
 
-  const roleIcon = role === "school_admin" ? UserCog : role === "teacher" ? QrCode : Users;
-  const roleLabel = role === "teacher" ? "Преподаватели" : role === "parent" ? "Родители" : "Админы школы";
+  const roleIcon = role === "school_admin" ? UserCog : role === "teacher" ? QrCode : Users
+  const roleLabel = role === "teacher" ? "Преподаватели" : role === "parent" ? "Родители" : "Админы школы"
 
-  if (loading) return <div>Загрузка {roleLabel.toLowerCase()}...</div>;
+  if (loading) return <div>Загрузка {roleLabel.toLowerCase()}...</div>
 
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <h2 className="text-xl font-bold">{roleLabel}</h2>
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
           <DialogTrigger asChild>
-            { role === "main_admin" &&
+            {role !== "school_admin" && (
               <Button>
                 <Plus className="h-4 w-4 mr-2" /> Добавить
               </Button>
-            }
+            )}
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Добавить {roleLabel.toLowerCase()}</DialogTitle>
             </DialogHeader>
-            <form onSubmit={form.handleSubmit(handleCreateUser)} className="space-y-4">
+            <form onSubmit={form.handleSubmit(handleCreateOrUpdateUser)} className="space-y-4">
               <div>
                 <Label htmlFor="email">Email</Label>
                 <Input id="email" {...form.register("email")} />
@@ -282,12 +298,12 @@ function UsersSection({ schoolId, role, students }: { schoolId: string; role: st
                     {user.children && user.children.length > 0 ? (
                       <ul className="list-disc pl-5">
                         {user.children.map((childId) => {
-                          const child = students.find((s) => s.id === childId);
+                          const child = students.find((s) => s.id === childId)
                           return (
                             <li key={childId}>
                               {child ? `${child.name} (${child.group})` : "Неизвестный школьник"}
                             </li>
-                          );
+                          )
                         })}
                       </ul>
                     ) : (
@@ -297,8 +313,8 @@ function UsersSection({ schoolId, role, students }: { schoolId: string; role: st
                       variant="outline"
                       className="mt-2 bg-transparent"
                       onClick={() => {
-                        setSelectedParent(user);
-                        setIsAddChildDialogOpen(true);
+                        setSelectedParent(user)
+                        setIsAddChildDialogOpen(true)
                       }}
                     >
                       <Plus className="h-4 w-4 mr-2" /> Добавить ребёнка
@@ -306,9 +322,52 @@ function UsersSection({ schoolId, role, students }: { schoolId: string; role: st
                   </div>
                 )}
                 <div className="flex gap-2 mt-2">
-                  <Button variant="outline" onClick={() => toast.info("Редактирование в разработке")}>
-                    <Edit className="h-4 w-4 mr-2" /> Редактировать
-                  </Button>
+                  <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+                    <DialogTrigger asChild>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setEditingUser(user)
+                          form.reset({
+                            email: user.email,
+                            name: user.name || "",
+                            password: "",
+                          })
+                        }}
+                      >
+                        <Edit className="h-4 w-4 mr-2" /> Редактировать
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>Редактировать {roleLabel.toLowerCase()}</DialogTitle>
+                      </DialogHeader>
+                      <form onSubmit={form.handleSubmit(handleCreateOrUpdateUser)} className="space-y-4">
+                        <div>
+                          <Label htmlFor="email">Email</Label>
+                          <Input id="email" {...form.register("email")} />
+                          {form.formState.errors.email && (
+                            <p className="text-red-500 text-sm">{form.formState.errors.email.message}</p>
+                          )}
+                        </div>
+                        <div>
+                          <Label htmlFor="password">Новый пароль (оставьте пустым, чтобы не менять)</Label>
+                          <Input id="password" type="password" {...form.register("password")} />
+                          {form.formState.errors.password && (
+                            <p className="text-red-500 text-sm">{form.formState.errors.password.message}</p>
+                          )}
+                        </div>
+                        <div>
+                          <Label htmlFor="name">Имя</Label>
+                          <Input id="name" {...form.register("name")} />
+                          {form.formState.errors.name && (
+                            <p className="text-red-500 text-sm">{form.formState.errors.name.message}</p>
+                          )}
+                        </div>
+                        <Button type="submit">Сохранить</Button>
+                      </form>
+                    </DialogContent>
+                  </Dialog>
                   <Button variant="destructive" onClick={() => handleDeleteUser(user.id)}>
                     <Trash2 className="h-4 w-4 mr-2" /> Удалить
                   </Button>
@@ -335,11 +394,9 @@ function UsersSection({ schoolId, role, students }: { schoolId: string; role: st
                 </SelectTrigger>
                 <SelectContent>
                   {students.map((student) => (
-                    <>
                     <SelectItem key={student.id} value={student.id}>
                       {student.name} ({student.group})
                     </SelectItem>
-                    </>
                   ))}
                 </SelectContent>
               </Select>
@@ -351,7 +408,7 @@ function UsersSection({ schoolId, role, students }: { schoolId: string; role: st
         </DialogContent>
       </Dialog>
     </div>
-  );
+  )
 }
 
 // Students Section Component
@@ -581,8 +638,8 @@ function StudentsSection({ schoolId }: { schoolId: string }) {
                       size="sm"
                       className="border-gray-300 text-gray-700 hover:bg-gray-50 bg-transparent"
                       onClick={() => {
-                        setEditingStudent(student);
-                        setIsAddOpen(true);
+                        setEditingStudent(student)
+                        setIsAddOpen(true)
                       }}
                     >
                       <Edit className="h-4 w-4" />
@@ -994,7 +1051,8 @@ function EventsSection({ schoolId }: { schoolId: string }) {
               onClick={() => openDetailsDialog(event)}
             >
               <CardContent className="pt-6">
-                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justif
+y-between gap-4">
                   <div className="flex items-start gap-4">
                     <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center flex-shrink-0 mt-1">
                       <Calendar className="h-6 w-6 text-purple-600" />
@@ -1180,7 +1238,7 @@ export default function SchoolAdminDashboard() {
       return
     }
     fetchSchool(t)
-    fetchStudents(t);
+    fetchStudents(t)
   }, [router])
 
   const fetchSchool = async (t: string) => {
@@ -1204,13 +1262,13 @@ export default function SchoolAdminDashboard() {
 
   const fetchStudents = async (t: string) => {
     try {
-      const data = await getStudentsBySchool(school?.id as string, t);
-      setStudents(data);
+      const data = await getStudentsBySchool(school?.id as string, t)
+      setStudents(data)
     } catch (err) {
-      console.error("Error fetching students:", err);
-      toast.error("Ошибка загрузки учащихся");
+      console.error("Error fetching students:", err)
+      toast.error("Ошибка загрузки учащихся")
     }
-  };
+  }
 
   if (loading) return <div>Загрузка...</div>
   if (!school) return <div>Школа не найдена</div>
@@ -1224,7 +1282,6 @@ export default function SchoolAdminDashboard() {
             <p className="text-muted-foreground">Управление сущностями школы</p>
           </div>
           <div className="flex gap-2">
-            
             <Button
               variant="outline"
               onClick={() => {
@@ -1238,7 +1295,7 @@ export default function SchoolAdminDashboard() {
         </div>
 
         <Tabs defaultValue="admins" className="w-full">
-          <TabsList className="grid w-full grid-cols-5">  
+          <TabsList className="grid w-full grid-cols-5">
             <TabsTrigger value="admins">Админы школы</TabsTrigger>
             <TabsTrigger value="teachers">Преподаватели</TabsTrigger>
             <TabsTrigger value="parents">Родители</TabsTrigger>

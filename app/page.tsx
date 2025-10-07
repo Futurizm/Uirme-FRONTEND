@@ -154,42 +154,8 @@ export default function HomePage() {
 
       {/* Main Actions */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <Card className="bg-white border-0 shadow-sm hover:shadow-md transition-shadow">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-gray-900">
-              <QrCode className="h-5 w-5 text-blue-600" />
-              Сканировать QR-код
-            </CardTitle>
-            <CardDescription className="text-gray-600">
-              Отметить посещение школьника сканированием QR-кода
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link href="/scanner">
-              <Button className="w-full bg-blue-600 hover:bg-blue-700">Открыть сканер</Button>
-            </Link>
-          </CardContent>
-        </Card>
+        
 
-        <Card className="bg-white border-0 shadow-sm hover:shadow-md transition-shadow">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-gray-900">
-              <Users className="h-5 w-5 text-blue-600" />
-              Управление школьниками
-            </CardTitle>
-            <CardDescription className="text-gray-600">Добавить, редактировать или удалить школьников</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link href="/students">
-              <Button
-                variant="outline"
-                className="w-full border-gray-300 text-gray-700 hover:bg-gray-50 bg-transparent"
-              >
-                Управлять школьниками
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
 
         <Card className="bg-white border-0 shadow-sm hover:shadow-md transition-shadow">
           <CardHeader>
@@ -211,25 +177,7 @@ export default function HomePage() {
           </CardContent>
         </Card>
 
-        <Card className="bg-white border-0 shadow-sm hover:shadow-md transition-shadow">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-gray-900">
-              <Calendar className="h-5 w-5 text-blue-600" />
-              Управление событиями
-            </CardTitle>
-            <CardDescription className="text-gray-600">Создать и управлять внеклассными мероприятиями</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link href="/events">
-              <Button
-                variant="outline"
-                className="w-full border-gray-300 text-gray-700 hover:bg-gray-50 bg-transparent"
-              >
-                Управлять событиями
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
+       
 
         <Card className="bg-white border-0 shadow-sm hover:shadow-md transition-shadow">
           <CardHeader>

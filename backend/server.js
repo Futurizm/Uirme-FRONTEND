@@ -5,10 +5,11 @@ const cors = require("cors");
 const morgan = require("morgan");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-const { v4: uuidv4 } = require("uuid"); // Добавляем uuid для генерации qr_code
+const { v4: uuidv4 } = require("uuid");
 const Student = require("./models/Student");
 const Event = require("./models/Event");
 const AttendanceRecord = require("./models/AttendanceRecord");
+const HistoricalAttendanceRecord = require("./models/HistoricalAttendanceRecord");
 const User = require("./models/User");
 const School = require("./models/School");
 
@@ -429,7 +430,6 @@ app.delete(
           : { _id: req.params.id };
       const student = await Student.findOneAndDelete(query);
       if (!student) return res.status(404).json({ error: "Student not found" });
-      // Удаляем связанного пользователя
       await User.findOneAndDelete({ _id: student.user_id });
       console.log("Student deleted:", student);
       res.json({ success: true });
@@ -447,7 +447,7 @@ app.get("/events", authMiddleware, async (req, res) => {
     if (req.user.role === "school_admin" || req.user.role === "teacher") {
       query = { school_id: req.user.school_id };
       if (req.user.role === "teacher") {
-        query = { ...query, teacher_id: req.user.userId };  // ADD: Filter by teacher_id
+        query = { ...query, teacher_id: req.user.userId };
       }
     } else if (req.query.school_id) {
       query = { school_id: req.query.school_id };
@@ -466,7 +466,7 @@ app.get("/events/active", authMiddleware, async (req, res) => {
     if (req.user.role === "school_admin" || req.user.role === "teacher") {
       query = { ...query, school_id: req.user.school_id };
       if (req.user.role === "teacher") {
-        query = { ...query, teacher_id: req.user.userId };  // ADD: Filter by teacher_id
+        query = { ...query, teacher_id: req.user.userId };
       }
     }
     const events = await Event.find(query).sort({ created_at: -1 });
@@ -483,7 +483,7 @@ app.post(
   roleMiddleware(["school_admin", "main_admin"]),
   async (req, res) => {
     try {
-      const { name, schedule, description, is_active, teacher_id } = req.body;  // ADD teacher_id here
+      const { name, schedule, description, is_active, teacher_id } = req.body;
       let { school_id } = req.body;
       if (req.user.role === "school_admin") {
         school_id = req.user.school_id;
@@ -491,19 +491,16 @@ app.post(
       if (!school_id) return res.status(400).json({ error: "School ID required" });
       const school = await School.findById(school_id);
       if (!school) return res.status(400).json({ error: "School not found" });
-
-      // Validate teacher_id: must exist, be a teacher, and belong to the school
       if (!teacher_id) return res.status(400).json({ error: "Teacher ID required" });
       const teacher = await User.findOne({ _id: teacher_id, role: "teacher", school_id });
       if (!teacher) return res.status(400).json({ error: "Invalid teacher: not found or doesn't belong to the school" });
-
       const event = new Event({
         name,
         schedule,
         description,
         is_active: is_active || false,
         school_id,
-        teacher_id,  // Use the provided teacher_id, not req.user.userId
+        teacher_id,
         created_at: new Date(),
       });
       await event.save();
@@ -526,18 +523,15 @@ app.put(
         req.user.role === "school_admin"
           ? { _id: req.params.id, school_id: req.user.school_id }
           : { _id: req.params.id };
-      const { name, schedule, description, is_active, teacher_id } = req.body;  // ADD teacher_id
-
-      // If teacher_id is provided, validate it
+      const { name, schedule, description, is_active, teacher_id } = req.body;
       let updates = { name, schedule, description, is_active, updated_at: new Date() };
       if (teacher_id) {
-        const event = await Event.findOne(query);  // Get current event to check school
+        const event = await Event.findOne(query);
         if (!event) return res.status(404).json({ error: "Event not found" });
         const teacher = await User.findOne({ _id: teacher_id, role: "teacher", school_id: event.school_id });
         if (!teacher) return res.status(400).json({ error: "Invalid teacher: not found or doesn't belong to the school" });
         updates = { ...updates, teacher_id };
       }
-
       const event = await Event.findOneAndUpdate(query, updates, { new: true });
       if (!event) return res.status(404).json({ error: "Event not found" });
       console.log("Event updated:", event);
@@ -558,14 +552,36 @@ app.put(
       const query =
         req.user.role === "school_admin"
           ? { _id: req.params.id, school_id: req.user.school_id }
+          : req.user.role === "teacher"
+          ? { _id: req.params.id, teacher_id: req.user.userId }
           : { _id: req.params.id };
       const { is_active } = req.body;
       const event = await Event.findOne(query);
       if (!event) return res.status(404).json({ error: "Event not found" });
-      // Если деактивируем мероприятие, удаляем все записи посещаемости
       if (is_active === false) {
-        await AttendanceRecord.deleteMany({ event_name: event.name });
-        console.log(`All attendance records for event ${event.name} deleted`);
+        const records = await AttendanceRecord.find({ event_name: event.name });
+        console.log(`Found ${records.length} attendance records for event "${event.name}"`);
+        if (records.length > 0) {
+          const archived_at = new Date();
+          const historicalData = records.map(record => ({
+            student_id: record.student_id,
+            event_name: record.event_name,
+            timestamp: record.timestamp,
+            scanned_by: record.scanned_by,
+            school_id: record.school_id,
+            studentName: record.studentName,
+            archived_at: archived_at
+          }));
+          console.log('Historical data prepared:', historicalData);
+          try {
+            const inserted = await HistoricalAttendanceRecord.insertMany(historicalData);
+            console.log(`Copied ${inserted.length} records to HistoricalAttendanceRecord for event "${event.name}"`);
+          } catch (archiveErr) {
+            console.error(`Error copying records to HistoricalAttendanceRecord for event "${event.name}":`, archiveErr.message, archiveErr.stack);
+          }
+        } else {
+          console.log(`No records to copy for event "${event.name}"`);
+        }
       }
       event.is_active = is_active;
       event.updated_at = new Date();
@@ -591,9 +607,8 @@ app.delete(
           : { _id: req.params.id };
       const event = await Event.findOneAndDelete(query);
       if (!event) return res.status(404).json({ error: "Event not found" });
-      // Удаляем все записи посещаемости для этого мероприятия
       await AttendanceRecord.deleteMany({ event_name: event.name });
-      console.log("Event deleted:", event);
+      console.log(`Event deleted: ${event.name}, attendance records cleared`);
       res.json({ success: true });
     } catch (err) {
       console.error("Error deleting event:", err.message, err.stack);
@@ -605,28 +620,28 @@ app.delete(
 // Attendance routes
 app.get("/attendance", authMiddleware, async (req, res) => {
   try {
-    let query = { school_id: req.user.school_id }; // По умолчанию для school_admin/teacher
-    if (req.user.role === "main_admin" && req.query.school_id) {
-      query = { school_id: req.query.school_id };
+    let query = {};
+    if (req.user.role !== "main_admin") {
+      query.school_id = req.user.school_id;
+    } else if (req.query.school_id) {
+      query.school_id = req.query.school_id;
     }
-    
-    // Фильтр по периоду
-    const period = req.query.period; // 'week', 'month', 'year'
+    const period = req.query.period;
     if (period) {
       const now = new Date();
       let startDate;
       if (period === 'week') startDate = new Date(now - 7 * 24 * 60 * 60 * 1000);
       else if (period === 'month') startDate = new Date(now - 30 * 24 * 60 * 60 * 1000);
       else if (period === 'year') startDate = new Date(now - 365 * 24 * 60 * 60 * 1000);
-      else startDate = new Date(0); // Все время
+      else startDate = new Date(0);
       query.timestamp = { $gte: startDate };
     }
-    
-    const records = await AttendanceRecord.find(query)
-      .populate("student_id", "name group specialty school_id")
-      .sort({ timestamp: -1 });
+    const currentRecords = await AttendanceRecord.find(query).populate("student_id", "name group specialty school_id");
+    const historicalRecords = await HistoricalAttendanceRecord.find(query).populate("student_id", "name group specialty school_id");
+    let allRecords = [...currentRecords, ...historicalRecords];
+    allRecords.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
     res.json(
-      records.map((record) => ({
+      allRecords.map((record) => ({
         _id: record._id,
         student_id: record.student_id._id,
         studentName: record.student_id.name,
@@ -682,7 +697,7 @@ app.get(
 app.get(
   "/attendance/student/:studentId",
   authMiddleware,
-  roleMiddleware(["school_admin", "main_admin", "parent","student"]),
+  roleMiddleware(["school_admin", "main_admin", "parent", "student"]),
   async (req, res) => {
     try {
       const studentId = req.params.studentId;
@@ -700,11 +715,12 @@ app.get(
           return res.status(403).json({ error: "Access denied" });
         }
       }
-      const records = await AttendanceRecord.find({ student_id: studentId })
-        .populate("student_id", "name")
-        .sort({ timestamp: -1 });
+      const currentRecords = await AttendanceRecord.find({ student_id: studentId }).populate("student_id", "name");
+      const historicalRecords = await HistoricalAttendanceRecord.find({ student_id: studentId }).populate("student_id", "name");
+      let allRecords = [...currentRecords, ...historicalRecords];
+      allRecords.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
       res.json(
-        records.map((record) => ({
+        allRecords.map((record) => ({
           _id: record._id,
           student_id: record.student_id._id,
           studentName: record.student_id.name,
@@ -740,7 +756,7 @@ app.get(
         event.school_id.toString() !== req.user.school_id
       ) {
         return res.status(403).json({ error: "Access denied" });
-      }
+      }``
       const record = await AttendanceRecord.findOne({ student_id: studentId, event_name: eventName });
       res.json(!!record);
     } catch (err) {
@@ -757,20 +773,31 @@ app.post(
   async (req, res) => {
     try {
       const { student_id, event_name, timestamp, scanned_by } = req.body;
+      console.log("Received attendance data:", { student_id, event_name, timestamp, scanned_by });
       const event = await Event.findOne({ name: event_name });
-      if (!event) return res.status(404).json({ error: "Event not found" });
+      if (!event) {
+        console.error(`Event "${event_name}" not found`);
+        return res.status(404).json({ error: "Event not found" });
+      }
+      console.log("Found event:", event);
       if (
         req.user.role === "school_admin" &&
         event.school_id.toString() !== req.user.school_id
       ) {
+        console.error(`Access denied: school_id mismatch (event: ${event.school_id}, user: ${req.user.school_id})`);
         return res.status(403).json({ error: "Access denied" });
       }
       const student = await Student.findById(student_id);
-      if (!student) return res.status(404).json({ error: "Student not found" });
+      if (!student) {
+        console.error(`Student "${student_id}" not found`);
+        return res.status(404).json({ error: "Student not found" });
+      }
+      console.log("Found student:", student);
       if (
         req.user.role === "school_admin" &&
         student.school_id.toString() !== req.user.school_id
       ) {
+        console.error(`Access denied: student school_id mismatch (student: ${student.school_id}, user: ${req.user.school_id})`);
         return res.status(403).json({ error: "Access denied" });
       }
       const existingRecord = await AttendanceRecord.findOne({
@@ -778,6 +805,7 @@ app.post(
         event_name,
       });
       if (existingRecord) {
+        console.error(`Attendance already recorded for student "${student_id}" and event "${event_name}"`);
         return res.status(400).json({ error: "Attendance already recorded" });
       }
       const record = new AttendanceRecord({
@@ -786,8 +814,24 @@ app.post(
         timestamp: new Date(timestamp),
         scanned_by,
         school_id: event.school_id,
+        studentName: student.name,
       });
       await record.save();
+      console.log("Saved attendance record:", record);
+
+      // Save to HistoricalAttendanceRecord
+      const historicalRecord = new HistoricalAttendanceRecord({
+        student_id,
+        event_name,
+        timestamp: new Date(timestamp),
+        scanned_by,
+        school_id: event.school_id,
+        studentName: student.name,
+        archived_at: new Date(),
+      });
+      await historicalRecord.save();
+      console.log("Saved historical attendance record:", historicalRecord);
+
       const populatedRecord = await AttendanceRecord.findById(record._id).populate(
         "student_id",
         "name"
@@ -857,7 +901,7 @@ app.delete(
 );
 
 // Analytics route
-app.get("/analytics", authMiddleware, roleMiddleware(["main_admin"]), async (req, res) => {
+app.get("/analytics", authMiddleware, roleMiddleware(["main_admin", "school_admin"]), async (req, res) => {
   try {
     const totalUsers = await User.countDocuments();
     const usersByRole = {
@@ -872,32 +916,25 @@ app.get("/analytics", authMiddleware, roleMiddleware(["main_admin"]), async (req
     const totalSchools = await School.countDocuments();
     const totalStudents = await Student.countDocuments();
     const totalEvents = await Event.countDocuments();
-    const totalAttendance = await AttendanceRecord.countDocuments();
-    const attendanceBySchool = await AttendanceRecord.aggregate([
-      {
-        $group: {
-          _id: "$school_id",
-          count: { $sum: 1 },
-        },
-      },
-      {
-        $lookup: {
-          from: "schools",
-          localField: "_id",
-          foreignField: "_id",
-          as: "school",
-        },
-      },
-      {
-        $unwind: "$school",
-      },
-      {
-        $project: {
-          schoolName: "$school.name",
-          count: 1,
-        },
-      },
-    ]);
+    const totalAttendanceCurrent = await AttendanceRecord.countDocuments();
+    const totalAttendanceHistorical = await HistoricalAttendanceRecord.countDocuments();
+    const totalAttendance = totalAttendanceCurrent + totalAttendanceHistorical;
+    const agg = [
+      { $group: { _id: "$school_id", count: { $sum: 1 } } },
+      { $lookup: { from: "schools", localField: "_id", foreignField: "_id", as: "school" } },
+      { $unwind: "$school" },
+      { $project: { schoolName: "$school.name", count: 1 } }
+    ];
+    const currentBySchool = await AttendanceRecord.aggregate(agg);
+    const historicalBySchool = await HistoricalAttendanceRecord.aggregate(agg);
+    const bySchoolMap = new Map();
+    for (const item of currentBySchool) {
+      bySchoolMap.set(item.schoolName, (bySchoolMap.get(item.schoolName) || 0) + item.count);
+    }
+    for (const item of historicalBySchool) {
+      bySchoolMap.set(item.schoolName, (bySchoolMap.get(item.schoolName) || 0) + item.count);
+    }
+    const attendanceBySchool = Array.from(bySchoolMap, ([schoolName, count]) => ({ schoolName, count }));
     res.json({
       totalUsers,
       usersByRole,
@@ -926,6 +963,41 @@ app.get("/auth/me", authMiddleware, async (req, res) => {
     res.status(500).json({ error: "Error fetching current user", details: err.message });
   }
 });
+
+app.put(
+  "/users/:id",
+  authMiddleware,
+  roleMiddleware(["school_admin", "main_admin"]),
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { email, password, name } = req.body;
+
+      const updateData = {};
+      if (email) updateData.email = email;
+      if (password) updateData.password = await bcrypt.hash(password, 10); // Assuming bcrypt for password hashing
+      if (name) updateData.name = name;
+
+      const user = await User.findByIdAndUpdate(id, updateData, { new: true });
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+
+      res.json({
+        _id: user._id,
+        email: user.email,
+        role: user.role,
+        createdAt: user.createdAt,
+        name: user.name,
+        children: user.children || [],
+      });
+    } catch (err) {
+      console.error("Error updating user:", err);
+      res.status(500).json({ error: err.message || "Internal server error" });
+    }
+  }
+);
+
 
 // Start server
 const PORT = process.env.PORT || 5000;

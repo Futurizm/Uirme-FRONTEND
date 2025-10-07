@@ -275,12 +275,6 @@ export default function EventsPage() {
           </div>
           <div className="flex gap-2">
             <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-              <DialogTrigger asChild>
-                <Button className="w-full sm:w-auto" disabled={isSubmitting}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Создать мероприятие
-                </Button>
-              </DialogTrigger>
               <DialogContent className="sm:max-w-md">
                 <DialogHeader>
                   <DialogTitle>Создать новое мероприятие</DialogTitle>

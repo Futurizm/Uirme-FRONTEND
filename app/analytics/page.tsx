@@ -14,7 +14,10 @@ interface AnalyticsData {
     teachers: number;
     parents: number;
     students: number;
-    schoolAdmins: { _id: string; email: string; school: string }[];
+    schoolAdmins: { _id: string; email: string; school_id: {
+      _id: string;
+      name: string;
+    } }[];
     mainAdmins: number;
   };
   totalSchools: number;
@@ -144,7 +147,7 @@ export default function AnalyticsPage() {
                 <ul className="list-disc pl-6">
                   {analytics.usersByRole.schoolAdmins.map((admin) => (
                     <li key={admin._id}>
-                      {admin.email} (Школа: {admin.school || "Не назначена"})
+                      {admin.email} (Школа: {admin.school_id.name || "Не назначена"})
                     </li>
                   ))}
                 </ul>

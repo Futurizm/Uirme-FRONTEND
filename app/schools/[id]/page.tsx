@@ -59,6 +59,7 @@ import { useForm, useFieldArray } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import Swal from "sweetalert2";
 
 // Схема валидации для школьника
 const studentSchema = z.object({
@@ -199,9 +200,18 @@ function UsersTab({ schoolId, role }: { schoolId: string; role: string }) {
       }
       form.reset();
       await fetchUsers(token);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error saving user:", err);
-      toast.error(editingUser ? "Ошибка обновления пользователя" : "Ошибка создания пользователя");
+      if (err.message.includes("User already exists")) {
+        Swal.fire({
+          icon: "error",
+          title: "Ошибка",
+          text: "Пользователь с таким email уже существует",
+          confirmButtonText: "OK",
+        });
+      } else {
+        toast.error(editingUser ? "Ошибка обновления пользователя" : "Ошибка создания пользователя");
+      }
     }
   };
 
@@ -509,7 +519,16 @@ function StudentsTab({ schoolId }: { schoolId: string }) {
       await loadStudents(token);
     } catch (error: any) {
       console.error("Error saving student:", error);
-      toast.error("Ошибка при сохранении школьника: " + (error.message || "Неизвестная ошибка"));
+      if (error.message.includes("User already exists")) {
+        Swal.fire({
+          icon: "error",
+          title: "Ошибка",
+          text: "Пользователь с таким email уже существует",
+          confirmButtonText: "OK",
+        });
+      } else {
+        toast.error("Ошибка при сохранении школьника: " + (error.message || "Неизвестная ошибка"));
+      }
     }
   };
 

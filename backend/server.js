@@ -668,24 +668,28 @@ app.get(
       const eventName = req.params.eventName;
       const event = await Event.findOne({ name: eventName });
       if (!event) return res.status(404).json({ error: "Event not found" });
-      if (
-        req.user.role === "school_admin" &&
-        event.school_id.toString() !== req.user.school_id
-      ) {
-        return res.status(403).json({ error: "Access denied" });
-      }
+      // if (
+      //   req.user.role === "school_admin" &&
+      //   event.school_id.toString() !== req.user.school_id
+      // ) {
+      //   return res.status(403).json({ error: "Access denied" });
+      // }
       const records = await AttendanceRecord.find({ event_name: eventName })
         .populate("student_id", "name")
         .sort({ timestamp: -1 });
+
       res.json(
-        records.map((record) => ({
-          _id: record._id,
-          student_id: record.student_id._id,
-          studentName: record.student_id.name,
-          event_name: record.event_name,
-          timestamp: record.timestamp,
-          scanned_by: record.scanned_by,
-        }))
+        records.map((record) => {
+          console.log("Attendance record:", record);
+          return {
+            _id: record._id,
+            student_id: record.student_id._id,
+            studentName: record.student_id.name,
+            event_name: record.event_name,
+            timestamp: record.timestamp,
+            scanned_by: record.scanned_by,
+          };
+        })
       );
     } catch (err) {
       console.error("Error fetching attendance by event:", err.message, err.stack);

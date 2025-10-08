@@ -4,9 +4,10 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { LogOut, User, Users } from "lucide-react";
+import { LogOut, User, Users, QrCode } from "lucide-react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
+import QRCode from "qrcode"; // Импортируем библиотеку qrcode
 import { getCurrentUser, getSchoolById, getMyChildren } from "@/lib/database";
 import type { School, Student, ParentProfile } from "@/lib/types";
 
@@ -18,6 +19,7 @@ export default function ParentProfilePage() {
   const [school, setSchool] = useState<School | null>(null);
   const [children, setChildren] = useState<Student[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [qrCodes, setQrCodes] = useState<Map<string, string>>(new Map()); // Для хранения QR-кодов детей
 
   useEffect(() => {
     const t = localStorage.getItem("token");
@@ -75,6 +77,28 @@ export default function ParentProfilePage() {
       const childrenData = await getMyChildren(t);
       console.log("Children data received:", childrenData);
       setChildren(childrenData || []); // Ensure children is an array
+
+      // Generate QR codes for each child using existing qr_code from database
+      const qrCodePromises = childrenData.map(async (child) => {
+        if (child.qr_code) {
+          try {
+            const url = await QRCode.toDataURL(child.qr_code, {
+              width: 128, // Меньший размер для таблицы
+              margin: 1,
+              errorCorrectionLevel: "H",
+            });
+            return { childId: child.id, qrCodeURL: url };
+          } catch (err) {
+            console.error(`Error generating QR code for child ${child.id}:`, err);
+            toast.error(`Ошибка генерации QR-кода для ${child.name}`);
+            return { childId: child.id, qrCodeURL: "" };
+          }
+        }
+        return { childId: child.id, qrCodeURL: "" };
+      });
+
+      const qrCodeData = await Promise.all(qrCodePromises);
+      setQrCodes(new Map(qrCodeData.map(({ childId, qrCodeURL }) => [childId, qrCodeURL])));
     } catch (err: any) {
       console.error("Error fetching parent profile data:", {
         message: err.message,
@@ -163,6 +187,7 @@ export default function ParentProfilePage() {
                   <TableHead>Класс</TableHead>
                   <TableHead>Секция</TableHead>
                   <TableHead>Школа</TableHead>
+                  <TableHead>QR-код</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -172,6 +197,17 @@ export default function ParentProfilePage() {
                     <TableCell>{child.group || "N/A"}</TableCell>
                     <TableCell>{child.specialty || "N/A"}</TableCell>
                     <TableCell>{school ? school.name : "Неизвестно"}</TableCell>
+                    <TableCell>
+                      {qrCodes.get(child.id) ? (
+                        <img
+                          src={qrCodes.get(child.id)}
+                          alt={`QR-код для ${child.name}`}
+                          className="w-16 h-16"
+                        />
+                      ) : (
+                        <p className="text-muted-foreground">QR-код не доступен</p>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

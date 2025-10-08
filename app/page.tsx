@@ -44,24 +44,25 @@ export default function HomePage() {
     }
 
     const fetchData = async () => {
-      setLoading(true);
-      try {
-        const [fetchedAttendance, fetchedStudents, fetchedEvents, fetchedActiveEvent] = await Promise.all([
-          getAllAttendanceRecords(token),
-          getAllStudents(token),
-          getAllEvents(token),
-          getActiveEvent(token),
-        ]);
-        setAttendanceRecords(fetchedAttendance);
-        setStudents(fetchedStudents);
-        setEvents(fetchedEvents);
-        setActiveEvent(fetchedActiveEvent);
-      } catch (error: any) {
-        console.error("Error fetching data:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
+    setLoading(true);
+    try {
+      const [fetchedAttendance, fetchedStudents, fetchedEvents, fetchedActiveEvent] = await Promise.all([
+        getAllAttendanceRecords(token),
+        getAllStudents(token),
+        getAllEvents(token),
+        getActiveEvent(token),
+      ]);
+      setAttendanceRecords(fetchedAttendance);
+      setStudents(fetchedStudents);
+      setEvents(fetchedEvents);
+      setActiveEvent(fetchedActiveEvent);
+    } catch (error: any) {
+      console.error("Error fetching data:", error);
+      toast.error("Ошибка при загрузке данных: " + error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
     fetchData();
   }, [router]);
 

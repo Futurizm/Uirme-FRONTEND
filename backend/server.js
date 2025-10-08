@@ -636,21 +636,35 @@ app.get("/attendance", authMiddleware, async (req, res) => {
       else startDate = new Date(0);
       query.timestamp = { $gte: startDate };
     }
-    const currentRecords = await AttendanceRecord.find(query).populate("student_id", "name group specialty school_id");
-    const historicalRecords = await HistoricalAttendanceRecord.find(query).populate("student_id", "name group specialty school_id");
+    const currentRecords = await AttendanceRecord.find(query)
+      .populate({
+        path: "student_id",
+        select: "name group specialty school_id",
+        options: { strictPopulate: false } // Игнорировать ошибки populate
+      })
+      .lean();
+    const historicalRecords = await HistoricalAttendanceRecord.find(query)
+      .populate({
+        path: "student_id",
+        select: "name group specialty school_id",
+        options: { strictPopulate: false }
+      })
+      .lean();
     let allRecords = [...currentRecords, ...historicalRecords];
+    allRecords = allRecords.filter(record => record.student_id); // Фильтровать записи без student_id
     allRecords.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
     res.json(
       allRecords.map((record) => ({
         _id: record._id,
         student_id: record.student_id._id,
-        studentName: record.student_id.name,
-        group: record.student_id.group,
-        specialty: record.student_id.specialty,
+        studentName: record.student_id?.name || "Неизвестно",
+        group: record.student_id?.group || "",
+        specialty: record.student_id?.specialty || "",
         event_name: record.event_name,
         timestamp: record.timestamp,
         scanned_by: record.scanned_by,
         school_id: record.school_id,
+        location: record.location,
       }))
     );
   } catch (err) {
@@ -858,7 +872,7 @@ app.post(
 app.delete(
   "/attendance/:id",
   authMiddleware,
-  roleMiddleware(["school_admin", "main_admin"]),
+  roleMiddleware(["school_admin", "main_admin", "teacher"]),
   async (req, res) => {
     try {
       const query =
@@ -907,30 +921,40 @@ app.delete(
 // Analytics route
 app.get("/analytics", authMiddleware, roleMiddleware(["main_admin", "school_admin"]), async (req, res) => {
   try {
-    const totalUsers = await User.countDocuments();
+    const isSchoolAdmin = req.user.role === 'school_admin';
+    const schoolFilter = isSchoolAdmin ? { school_id: req.user.school_id } : {};
+
+    const totalUsers = await User.countDocuments(schoolFilter);
+
     const usersByRole = {
-      teachers: await User.countDocuments({ role: "teacher" }),
-      parents: await User.countDocuments({ role: "parent" }),
-      students: await User.countDocuments({ role: "student" }),
-      schoolAdmins: await User.find({ role: "school_admin" })
+      teachers: await User.countDocuments({ ...schoolFilter, role: "teacher" }),
+      parents: await User.countDocuments({ ...schoolFilter, role: "parent" }),
+      students: await User.countDocuments({ ...schoolFilter, role: "student" }),
+      schoolAdmins: await User.find({ ...schoolFilter, role: "school_admin" })
         .populate("school_id", "name")
         .select("email school_id"),
-      mainAdmins: await User.countDocuments({ role: "main_admin" }),
+      mainAdmins: isSchoolAdmin ? 0 : await User.countDocuments({ role: "main_admin" }),
     };
-    const totalSchools = await School.countDocuments();
-    const totalStudents = await Student.countDocuments();
-    const totalEvents = await Event.countDocuments();
-    const totalAttendanceCurrent = await AttendanceRecord.countDocuments();
-    const totalAttendanceHistorical = await HistoricalAttendanceRecord.countDocuments();
+
+    const totalSchools = isSchoolAdmin ? 1 : await School.countDocuments();
+    const totalStudents = await Student.countDocuments(schoolFilter);
+    const totalEvents = await Event.countDocuments(schoolFilter);
+
+    const totalAttendanceCurrent = await AttendanceRecord.countDocuments(schoolFilter);
+    const totalAttendanceHistorical = await HistoricalAttendanceRecord.countDocuments(schoolFilter);
     const totalAttendance = totalAttendanceCurrent + totalAttendanceHistorical;
+
     const agg = [
+      { $match: schoolFilter },
       { $group: { _id: "$school_id", count: { $sum: 1 } } },
       { $lookup: { from: "schools", localField: "_id", foreignField: "_id", as: "school" } },
       { $unwind: "$school" },
       { $project: { schoolName: "$school.name", count: 1 } }
     ];
+
     const currentBySchool = await AttendanceRecord.aggregate(agg);
     const historicalBySchool = await HistoricalAttendanceRecord.aggregate(agg);
+
     const bySchoolMap = new Map();
     for (const item of currentBySchool) {
       bySchoolMap.set(item.schoolName, (bySchoolMap.get(item.schoolName) || 0) + item.count);
@@ -939,6 +963,7 @@ app.get("/analytics", authMiddleware, roleMiddleware(["main_admin", "school_admi
       bySchoolMap.set(item.schoolName, (bySchoolMap.get(item.schoolName) || 0) + item.count);
     }
     const attendanceBySchool = Array.from(bySchoolMap, ([schoolName, count]) => ({ schoolName, count }));
+
     res.json({
       totalUsers,
       usersByRole,
@@ -953,7 +978,6 @@ app.get("/analytics", authMiddleware, roleMiddleware(["main_admin", "school_admi
     res.status(500).json({ error: "Error fetching analytics", details: err.message });
   }
 });
-
 // Get current user
 app.get("/auth/me", authMiddleware, async (req, res) => {
   try {

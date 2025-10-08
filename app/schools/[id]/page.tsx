@@ -16,7 +16,8 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { toast } from "sonner";
+import { toast } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 import { Plus, Edit, Trash2, LogOut, Users, User, Calendar, QrCode, UserCog } from "lucide-react";
 import Link from "next/link";
 import QRCode from "qrcode";
@@ -59,7 +60,6 @@ import { useForm, useFieldArray } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import Swal from "sweetalert2";
 
 // Схема валидации для школьника
 const studentSchema = z.object({
@@ -203,12 +203,7 @@ function UsersTab({ schoolId, role }: { schoolId: string; role: string }) {
     } catch (err: any) {
       console.error("Error saving user:", err);
       if (err.message.includes("User already exists")) {
-        Swal.fire({
-          icon: "error",
-          title: "Ошибка",
-          text: "Пользователь с таким email уже существует",
-          confirmButtonText: "OK",
-        });
+        toast.error("Пользователь с таким email уже существует");
       } else {
         toast.error(editingUser ? "Ошибка обновления пользователя" : "Ошибка создания пользователя");
       }
@@ -520,12 +515,7 @@ function StudentsTab({ schoolId }: { schoolId: string }) {
     } catch (error: any) {
       console.error("Error saving student:", error);
       if (error.message.includes("User already exists")) {
-        Swal.fire({
-          icon: "error",
-          title: "Ошибка",
-          text: "Пользователь с таким email уже существует",
-          confirmButtonText: "OK",
-        });
+        toast.error("Пользователь с таким email уже существует");
       } else {
         toast.error("Ошибка при сохранении школьника: " + (error.message || "Неизвестная ошибка"));
       }
@@ -795,6 +785,20 @@ function EventsTab({ schoolId }: { schoolId: string }) {
       return;
     }
     try {
+      // Проверяем, существует ли мероприятие с таким же названием
+      const existingEvents = await getEventsBySchool(schoolId, token);
+      const eventExists = existingEvents.some(
+        (event) =>
+          event.name.toLowerCase() === data.name.toLowerCase() &&
+          // Исключаем текущее мероприятие при редактировании
+          (!editingEvent || event.id !== editingEvent.id)
+      );
+
+      if (eventExists) {
+        toast.error("Мероприятие с таким названием уже существует в этой школе");
+        return;
+      }
+
       const eventData = {
         ...data,
         is_active: editingEvent ? editingEvent.is_active : false,

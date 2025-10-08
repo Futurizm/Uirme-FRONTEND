@@ -6,6 +6,7 @@ import { Analytics } from "@vercel/analytics/next"
 import "./globals.css"
 import { SidebarClient } from "@/components/SidebarClient"  // New client wrapper
 import { Suspense } from "react"
+import { ToastContainer } from "react-toastify"
 
 export const metadata: Metadata = {
   title: "AttendanceIT - Система посещаемости",
@@ -22,6 +23,7 @@ export default function RootLayout({
     <html lang="ru">
       <body className={`font-sans ${GeistSans.variable} ${GeistMono.variable} bg-gray-50`}>
         <Suspense fallback={<div>Loading...</div>}>
+          <ToastContainer position="top-right" autoClose={5000} hideProgressBar={false} closeOnClick pauseOnHover />
           <SidebarClient /> 
           <main className="lg:ml-64 min-h-screen">
             <div className="p-4 lg:p-8 pt-16 lg:pt-8">{children}</div>

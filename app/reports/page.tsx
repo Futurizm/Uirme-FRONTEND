@@ -5,20 +5,21 @@ import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { LogOut } from "lucide-react";
-import { getAllAttendanceRecords, getAllStudents, getAllEvents, getAllUsers, getAllSchools } from "@/lib/database";
-import { BarChart3, Users, Calendar } from "lucide-react";
+import { LogOut, BarChart3, Users, Calendar } from "lucide-react";
+import { getAllAttendanceRecords, getAllStudents, getAllEvents, getAllUsers, getAllSchools, getActiveEvent } from "@/lib/database";
 import Link from "next/link";
 import type { AttendanceRecord, Student, Event, User, School } from "@/lib/types";
 import * as XLSX from "xlsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { toast } from "@/hooks/use-toast";
 
 export default function ReportsPage() {
   const router = useRouter();
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
+  const [activeEvents, setActiveEvents] = useState<Event[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [schools, setSchools] = useState<School[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,20 +36,27 @@ export default function ReportsPage() {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const [fetchedAttendance, fetchedStudents, fetchedEvents, fetchedUsers, fetchedSchools] = await Promise.all([
+        const [fetchedAttendance, fetchedStudents, fetchedEvents, fetchedUsers, fetchedSchools, fetchedActiveEvent] = await Promise.all([
           getAllAttendanceRecords(token),
           getAllStudents(token),
           getAllEvents(token),
           getAllUsers(token),
           getAllSchools(token),
+          getActiveEvent(token),
         ]);
         setAttendanceRecords(fetchedAttendance);
         setStudents(fetchedStudents);
         setEvents(fetchedEvents);
         setUsers(fetchedUsers);
         setSchools(fetchedSchools);
+        setActiveEvents(fetchedEvents.filter((e) => e.is_active));
       } catch (error: any) {
         console.error("Error fetching data:", error);
+        toast({
+          title: "Ошибка",
+          description: "Не удалось загрузить данные: " + error.message,
+          variant: "destructive",
+        });
       } finally {
         setLoading(false);
       }
@@ -111,7 +119,6 @@ export default function ReportsPage() {
   const schoolAdmins = filteredUsers.filter((u) => u.role === "school_admin");
   const teachers = filteredUsers.filter((u) => u.role === "teacher");
   const parents = filteredUsers.filter((u) => u.role === "parent");
-  const activeEvents = filteredEvents.filter((e) => e.is_active);
 
   const totalAttendance = filteredAttendance.length;
   const totalPossible = filteredStudents.length * activeEvents.length;
@@ -120,48 +127,11 @@ export default function ReportsPage() {
   const schoolMap = new Map(schools.map((s) => [s.id, s.name]));
 
   const handleExcelExport = () => {
-    // Recompute filtered inside export for consistency
-    let filteredStudents = students;
-    let filteredEvents = events;
-    let filteredAttendance = attendanceRecords;
-    let filteredUsers = users;
-    let filteredSchools = schools;
-    const effectiveSchoolId = selectedSchoolId !== "all" ? selectedSchoolId : null;
-
-    if (effectiveSchoolId) {
-      filteredSchools = schools.filter((s) => s.id === effectiveSchoolId);
-      filteredStudents = students.filter((s) => s.school_id === effectiveSchoolId);
-      filteredEvents = events.filter((e) => e.school_id === effectiveSchoolId);
-      filteredAttendance = attendanceRecords.filter((a) =>
-        filteredStudents.some((s) => s.id === a.student_id)
-      );
-      filteredUsers = users.filter((u) => u.school_id === effectiveSchoolId);
-    }
-
-    if (selectedPeriod !== "all") {
-      let days = 0;
-      switch (selectedPeriod) {
-        case "week":
-          days = 7;
-          break;
-        case "month":
-          days = 30;
-          break;
-        case "year":
-          days = 365;
-          break;
-      }
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() - days);
-      filteredAttendance = filteredAttendance.filter((record) => record.timestamp >= startDate);
-    }
-
-    const teachers = filteredUsers.filter((u) => u.role === "teacher");
-    console.log(teachers)
     const teacherMap = new Map(teachers.map((t) => [t.id, t.name || t.email]));
 
     // Prepare the main data for the desired structure
     const mainData = [];
+    const filteredSchools = effectiveSchoolId ? schools.filter((s) => s.id === effectiveSchoolId) : schools;
     filteredSchools.forEach((school) => {
       const schoolEvents = filteredEvents.filter((e) => e.school_id === school.id);
       schoolEvents.forEach((event) => {
@@ -182,30 +152,6 @@ export default function ReportsPage() {
     // Main sheet with desired structure
     const wsMain = XLSX.utils.json_to_sheet(mainData);
     XLSX.utils.book_append_sheet(wb, wsMain, "Основной Отчет");
-
-    // Optionally keep other sheets if needed, but since user wants this structure, perhaps only this
-    // But to be comprehensive, add the previous ones as additional sheets
-
-    const schoolAdmins = filteredUsers.filter((u) => u.role === "school_admin");
-    const parents = filteredUsers.filter((u) => u.role === "parent");
-    const activeEvents = filteredEvents.filter((e) => e.is_active);
-
-    const totalAttendance = filteredAttendance.length;
-    const totalPossible = filteredStudents.length * activeEvents.length;
-    const overallAttendance = totalPossible > 0 ? ((totalAttendance / totalPossible) * 100).toFixed(2) : "0";
-
-    // Additional maps for enhanced data
-    const studentMap = new Map(filteredStudents.map((s) => [s.id, s.name]));
-    const eventTeacherMap = new Map(
-      filteredEvents.map((e) => [e.name, teacherMap.get(e.teacher_id) || "Неизвестно"])
-    );
-    const parentMap = new Map<string, string[]>();
-    parents.forEach((p) => {
-      p.children?.forEach((childId: string) => {
-        if (!parentMap.has(childId)) parentMap.set(childId, []);
-        parentMap.get(childId)!.push(p.name || p.email);
-      });
-    });
 
     // Summary sheet
     const summaryData = [
@@ -249,7 +195,7 @@ export default function ReportsPage() {
       Email: u.email,
       Name: u.name,
       School: u.school?.name || schoolMap.get(u.school_id || "") || "",
-      Children: u.children?.map((id: string) => studentMap.get(id) || id).join(", ") || "",
+      Children: u.children?.map((id: string) => filteredStudents.find((s) => s.id === id)?.name || id).join(", ") || "",
       Created: u.createdAt.toLocaleDateString("ru-RU"),
     }));
     const wsParents = XLSX.utils.json_to_sheet(parentsData);
@@ -263,7 +209,7 @@ export default function ReportsPage() {
       Specialty: s.specialty,
       QR_Code: s.qr_code,
       School: schoolMap.get(s.school_id) || "",
-      Parents: parentMap.get(s.id)?.join(", ") || "",
+      Parents: parents.filter((p) => p.children?.includes(s.id)).map((p) => p.name || p.email).join(", ") || "",
       Created: s.createdAt.toLocaleDateString("ru-RU"),
     }));
     const wsStudents = XLSX.utils.json_to_sheet(studentsData);
@@ -289,8 +235,9 @@ export default function ReportsPage() {
       Event_Name: a.event_name,
       Timestamp: a.timestamp.toLocaleString("ru-RU"),
       Scanned_By: a.scanned_by,
-      Trainer: eventTeacherMap.get(a.event_name) || "",
-      Parents: parentMap.get(a.student_id)?.join(", ") || "",
+      Trainer: teacherMap.get(events.find((e) => e.name === a.event_name)?.teacher_id || "") || "",
+      Parents: parents.filter((p) => p.children?.includes(a.student_id)).map((p) => p.name || p.email).join(", ") || "",
+      Location: a.location ? `${a.location.lat}, ${a.location.lng}` : "Нет данных",
     }));
     const wsAttendance = XLSX.utils.json_to_sheet(attendanceData);
     XLSX.utils.book_append_sheet(wb, wsAttendance, "Отметки");

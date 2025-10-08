@@ -16,7 +16,8 @@ import {
   DialogFooter,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { toast } from "sonner"
+import { toast, ToastContainer } from "react-toastify"
+import "react-toastify/dist/ReactToastify.css"
 import { Plus, Edit, Trash2, LogOut, Users, Calendar, QrCode, UserCog } from "lucide-react"
 import Link from "next/link"
 import QRCode from "qrcode"
@@ -160,7 +161,7 @@ function UsersSection({ schoolId, role, students }: { schoolId: string; role: st
     } catch (err) {
       console.error(`Error fetching ${role}:`, err)
       toast.error(
-        `Ошибка загрузки ${role === "teacher" ? "преподавателей" : role === "parent" ? "родителей" : "админов"}`,
+        `Ошибка загрузки ${role === "teacher" ? "преподавателей" : role === "parent" ? "родителей" : "админов"}`
       )
     } finally {
       setLoading(false)
@@ -194,7 +195,7 @@ function UsersSection({ schoolId, role, students }: { schoolId: string; role: st
         // Create user
         await addUser(
           { email: data.email, password: data.password!, role, school_id: schoolId, name: data.name },
-          token,
+          token
         )
         toast.success("Пользователь создан")
         setIsAddDialogOpen(false)
@@ -203,7 +204,11 @@ function UsersSection({ schoolId, role, students }: { schoolId: string; role: st
       await fetchUsers(token)
     } catch (err: any) {
       console.error("Error saving user:", err)
-      toast.error(editingUser ? "Ошибка обновления пользователя" : "Ошибка создания пользователя")
+      if (err.message.includes("User already exists")) {
+        toast.error("Пользователь с таким email уже существует")
+      } else {
+        toast.error(editingUser ? "Ошибка обновления пользователя" : "Ошибка создания пользователя")
+      }
     }
   }
 
@@ -518,7 +523,11 @@ function StudentsSection({ schoolId }: { schoolId: string }) {
       setTimeout(() => loadStudents(token), 500)
     } catch (error: any) {
       console.error("Error saving student:", error)
-      toast.error("Ошибка при сохранении школьника: " + (error.message || "Неизвестная ошибка"))
+      if (error.message.includes("User already exists")) {
+        toast.error("Пользователь с таким email уже существует")
+      } else {
+        toast.error("Ошибка при сохранении школьника: " + (error.message || "Неизвестная ошибка"))
+      }
     }
   }
 
@@ -787,6 +796,20 @@ function EventsSection({ schoolId }: { schoolId: string }) {
       return
     }
     try {
+      // Check if an event with the same name already exists
+      const existingEvents = await getEventsBySchool(schoolId, token)
+      const eventExists = existingEvents.some(
+        (event) =>
+          event.name.toLowerCase() === data.name.toLowerCase() &&
+          // Exclude the current event when editing
+          (!editingEvent || event.id !== editingEvent.id)
+      )
+
+      if (eventExists) {
+        toast.error("Мероприятие с таким названием уже существует в этой школе")
+        return
+      }
+
       const eventData = {
         ...data,
         is_active: editingEvent ? editingEvent.is_active : false,
@@ -830,11 +853,7 @@ function EventsSection({ schoolId }: { schoolId: string }) {
     }
     if (!eventId || eventId === "undefined") {
       console.error("Invalid eventId:", eventId)
-      toast({
-        title: "Ошибка",
-        description: "Недействительный ID мероприятия",
-        variant: "destructive",
-      })
+      toast.error("Недействительный ID мероприятия")
       return
     }
     try {
@@ -847,10 +866,7 @@ function EventsSection({ schoolId }: { schoolId: string }) {
             newMap.set(eventName, [])
             return newMap
           })
-          toast({
-            title: "Успех",
-            description: "Все записи посещаемости удалены",
-          })
+          toast.success("Все записи посещаемости удалены")
         } else {
           throw new Error("Failed to delete attendance records")
         }
@@ -862,22 +878,17 @@ function EventsSection({ schoolId }: { schoolId: string }) {
             event.id === eventId ? { ...event, is_active: !currentActive } : event
           )
         )
-        toast({
-          title: "Успех",
-          description: `Мероприятие ${currentActive ? "деактивировано" : "активировано"}`,
-        })
+        toast.success(`Мероприятие ${currentActive ? "деактивировано" : "активировано"}`)
       } else {
         throw new Error("Failed to toggle event active status")
       }
     } catch (error: any) {
       console.error("Error in handleToggleActive:", error)
-      toast({
-        title: "Ошибка",
-        description: `Произошла ошибка при ${currentActive ? "деактивации" : "активации"} мероприятия: ${
+      toast.error(
+        `Произошла ошибка при ${currentActive ? "деактивации" : "активации"} мероприятия: ${
           error.message || "Неизвестная ошибка"
-        }`,
-        variant: "destructive",
-      })
+        }`
+      )
     }
   }
 
@@ -1051,8 +1062,7 @@ function EventsSection({ schoolId }: { schoolId: string }) {
               onClick={() => openDetailsDialog(event)}
             >
               <CardContent className="pt-6">
-                <div className="flex flex-col sm:flex-row sm:items-start sm:justif
-y-between gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
                   <div className="flex items-start gap-4">
                     <div className="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center flex-shrink-0 mt-1">
                       <Calendar className="h-6 w-6 text-purple-600" />
@@ -1275,6 +1285,7 @@ export default function SchoolAdminDashboard() {
 
   return (
     <div className="min-h-screen bg-background">
+      <ToastContainer position="top-right" autoClose={5000} hideProgressBar={false} closeOnClick pauseOnHover />
       <div className="container mx-auto px-4 py-8">
         <div className="flex justify-between items-center mb-8">
           <div>

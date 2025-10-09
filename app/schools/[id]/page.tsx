@@ -488,16 +488,23 @@ function StudentsTab({ schoolId }: { schoolId: string }) {
       return;
     }
     try {
-      const studentData = {
-        ...data,
+      const studentData: Partial<Omit<Student, "id" | "createdAt">> & { email?: string; password?: string } = {
+        name: data.name,
+        group: data.group,
+        specialty: data.specialty,
         school_id: schoolId,
       };
+      // Добавляем email и password только если они заполнены
+      if (data.email) studentData.email = data.email;
+      if (data.password) studentData.password = data.password;
+
       let updatedStudent: Student | null = null;
       if (editingStudent) {
         updatedStudent = await updateStudent(editingStudent.id, studentData, token);
         toast.success(`Учащийся ${data.name} успешно обновлен`);
       } else {
-        updatedStudent = await addStudent(studentData, token);
+        studentData.qr_code = data.qr_code;
+        updatedStudent = await addStudent(studentData as Omit<Student, "id" | "createdAt"> & { email: string; password: string }, token);
         toast.success(`Учащийся ${data.name} успешно добавлен`);
       }
       setIsAddOpen(false);
@@ -514,7 +521,7 @@ function StudentsTab({ schoolId }: { schoolId: string }) {
       await loadStudents(token);
     } catch (error: any) {
       console.error("Error saving student:", error);
-      if (error.message.includes("User already exists")) {
+      if (error.message.includes("User already exists") || error.message.includes("Email already exists")) {
         toast.error("Пользователь с таким email уже существует");
       } else {
         toast.error("Ошибка при сохранении школьника: " + (error.message || "Неизвестная ошибка"));

@@ -787,62 +787,68 @@ function EventsTab({ schoolId }: { schoolId: string }) {
   }, [editingEvent, teachers, form]);
 
   const onSubmit = async (data: EventFormData) => {
-    if (!token) {
-      toast.error("Токен не найден. Войдите в систему.");
+  if (!token) {
+    toast.error("Токен не найден. Войдите в систему.");
+    return;
+  }
+  try {
+    // Trim the event name to remove leading/trailing spaces
+    const trimmedData = {
+      ...data,
+      name: data.name.trim(),
+    };
+
+    // Проверяем, существует ли мероприятие с таким же названием
+    const existingEvents = await getEventsBySchool(schoolId, token);
+    const eventExists = existingEvents.some(
+      (event) =>
+        event.name.toLowerCase() === trimmedData.name.toLowerCase() &&
+        // Исключаем текущее мероприятие при редактировании
+        (!editingEvent || event.id !== editingEvent.id)
+    );
+
+    if (eventExists) {
+      toast.error("Мероприятие с таким названием уже существует в этой школе");
       return;
     }
-    try {
-      // Проверяем, существует ли мероприятие с таким же названием
-      const existingEvents = await getEventsBySchool(schoolId, token);
-      const eventExists = existingEvents.some(
-        (event) =>
-          event.name.toLowerCase() === data.name.toLowerCase() &&
-          // Исключаем текущее мероприятие при редактировании
-          (!editingEvent || event.id !== editingEvent.id)
-      );
 
-      if (eventExists) {
-        toast.error("Мероприятие с таким названием уже существует в этой школе");
-        return;
-      }
-
-      const eventData = {
-        ...data,
-        is_active: editingEvent ? editingEvent.is_active : false,
-        school_id: schoolId,
-      };
-      console.log("Submitting event data:", eventData);
-      let updatedEvent: Event | null = null;
-      if (editingEvent) {
-        updatedEvent = await updateEvent(editingEvent.id, eventData, token);
-        if (updatedEvent) {
-          toast.success(`Мероприятие "${data.name}" успешно обновлено`);
-        } else {
-          throw new Error("Failed to update event");
-        }
+    const eventData = {
+      ...trimmedData,
+      is_active: editingEvent ? editingEvent.is_active : false,
+      school_id: schoolId,
+    };
+    console.log("Submitting event data:", eventData);
+    let updatedEvent: Event | null = null;
+    if (editingEvent) {
+      updatedEvent = await updateEvent(editingEvent.id, eventData, token);
+      if (updatedEvent) {
+        toast.success(`Мероприятие "${trimmedData.name}" успешно обновлено`);
       } else {
-        updatedEvent = await addEvent(eventData as Omit<Event, "id">, token);
-        if (updatedEvent) {
-          toast.success(`Мероприятие "${data.name}" успешно добавлено`);
-          console.log("Added event response:", updatedEvent);
-        } else {
-          throw new Error("Failed to add event");
-        }
+        throw new Error("Failed to update event");
       }
-      setIsAddOpen(false);
-      setEditingEvent(null);
-      form.reset({
-        name: "",
-        schedule: [{ dayOfWeek: "Monday", startTime: "09:00", endTime: "10:00" }],
-        description: "",
-        teacher_id: teachers.length > 0 ? teachers[0].id : "",
-      });
-      await loadEvents(token);
-    } catch (error: any) {
-      console.error("Error saving event:", error);
-      toast.error("Ошибка при сохранении мероприятия: " + (error.message || "Неизвестная ошибка"));
+    } else {
+      updatedEvent = await addEvent(eventData as Omit<Event, "id">, token);
+      if (updatedEvent) {
+        toast.success(`Мероприятие "${trimmedData.name}" успешно добавлено`);
+        console.log("Added event response:", updatedEvent);
+      } else {
+        throw new Error("Failed to add event");
+      }
     }
-  };
+    setIsAddOpen(false);
+    setEditingEvent(null);
+    form.reset({
+      name: "",
+      schedule: [{ dayOfWeek: "Monday", startTime: "09:00", endTime: "10:00" }],
+      description: "",
+      teacher_id: teachers.length > 0 ? teachers[0].id : "",
+    });
+    await loadEvents(token);
+  } catch (error: any) {
+    console.error("Error saving event:", error);
+    toast.error("Ошибка при сохранении мероприятия: " + (error.message || "Неизвестная ошибка"));
+  }
+};
 
   const handleToggleActive = async (eventId: string, currentActive: boolean, eventName: string) => {
     if (!token) {

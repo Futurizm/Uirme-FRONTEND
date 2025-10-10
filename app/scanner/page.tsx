@@ -34,8 +34,8 @@ export default function ScannerPage() {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const attendancePromises = activeEvents.map(async (event) => ({
-        eventName: event.name,
-        records: await getAttendanceByEvent(event.name, token),
+        eventId: event.id,
+        records: await getAttendanceByEvent(event.id, token),
       }));
       const attendanceData = await Promise.all(attendancePromises);
       const allRecords = attendanceData.flatMap(({ records }) => records);
@@ -77,30 +77,28 @@ export default function ScannerPage() {
         throw new Error("Выбранное мероприятие не найдено");
       }
 
-      // Fetch student by QR code
       const student = await getStudentByqr_code(qrData, token);
       if (!student) {
         throw new Error("Учащийся не найден по QR-коду");
       }
 
-      // Check if attendance already exists
-      const attendanceExists = await checkAttendanceExists(student.id, selectedEventObj.name, token);
+      const attendanceExists = await checkAttendanceExists(student.id, selectedEventObj.id, token);
       if (attendanceExists) {
         toast.error(`Посещение для ${student.name} уже отмечено для ${selectedEventObj.name}`);
         return;
       }
 
-      // Add attendance record
       const record: Omit<AttendanceRecord, "id"> = {
         student_id: student.id,
-        event_name: selectedEventObj.name,
+        event_id: selectedEventObj.id,
+        event_name: selectedEventObj.name, // Для отображения
         timestamp: new Date(),
-        scanned_by: "scanner", // Adjust based on your auth logic (e.g., user ID from token)
+        scanned_by: "scanner", // Можно заменить на userId из токена
         studentName: student.name,
       };
       await addAttendanceRecord(record, token);
       toast.success(`Посещение отмечено для ${student.name} на ${selectedEventObj.name}`);
-      await loadData(token); // Refresh attendance records
+      await loadData(token);
     } catch (error: any) {
       console.error("Scan error:", error.message, error.stack);
       const message = error.message.includes("unique_student_event")
@@ -126,7 +124,6 @@ export default function ScannerPage() {
   return (
     <div className="min-h-screen bg-background">
       <div className="container mx-auto px-4 py-8">
-        {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-center mb-8 gap-4">
           <div>
             <h1 className="text-3xl font-bold text-foreground mb-2">Сканер посещаемости</h1>
@@ -138,7 +135,6 @@ export default function ScannerPage() {
           </Button>
         </div>
 
-        {/* Active Events Selection */}
         <Card className="mb-6">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -160,7 +156,7 @@ export default function ScannerPage() {
                   <SelectContent>
                     {activeEvents.map((event) => (
                       <SelectItem key={event.id} value={event.id}>
-                        {event.name} ({new Date(event.date).toLocaleString("ru-RU")})
+                        {event.name} ({new Date(event.schedule[0]?.startTime || Date.now()).toLocaleString("ru-RU")})
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -180,14 +176,14 @@ export default function ScannerPage() {
                       <div className="flex items-center gap-1">
                         <Clock className="h-4 w-4" />
                         {new Date(
-                          activeEvents.find((e) => e.id === selectedEvent)?.date || new Date()
+                          activeEvents.find((e) => e.id === selectedEvent)?.schedule[0]?.startTime || Date.now()
                         ).toLocaleString("ru-RU")}
                       </div>
                       <div className="flex items-center gap-1">
                         <Users className="h-4 w-4" />
                         Отмечено сегодня: {
                           todayAttendance.filter(
-                            (r) => r.event_name === activeEvents.find((e) => e.id === selectedEvent)?.name
+                            (r) => r.event_id === selectedEvent
                           ).length
                         }
                       </div>
@@ -208,7 +204,6 @@ export default function ScannerPage() {
           </CardContent>
         </Card>
 
-        {/* QR Scanner */}
         {selectedEvent && activeEvents.length > 0 && (
           <Card className="mb-6">
             <CardHeader>
@@ -226,7 +221,6 @@ export default function ScannerPage() {
           </Card>
         )}
 
-        {/* Today's Attendance */}
         {todayAttendance.length > 0 && selectedEvent && (
           <Card>
             <CardHeader>
@@ -236,7 +230,7 @@ export default function ScannerPage() {
             <CardContent>
               <div className="space-y-2">
                 {todayAttendance
-                  .filter((record) => record.event_name === activeEvents.find((e) => e.id === selectedEvent)?.name)
+                  .filter((record) => record.event_id === selectedEvent)
                   .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
                   .slice(0, 5)
                   .map((record, index) => (
@@ -252,14 +246,14 @@ export default function ScannerPage() {
                   ))}
               </div>
               {todayAttendance.filter(
-                (r) => r.event_name === activeEvents.find((e) => e.id === selectedEvent)?.name
+                (r) => r.event_id === selectedEvent
               ).length > 5 && (
                 <div className="mt-4 text-center">
                   <Link href="/reports">
                     <Button variant="outline" size="sm">
                       Посмотреть все (
                       {todayAttendance.filter(
-                        (r) => r.event_name === activeEvents.find((e) => e.id === selectedEvent)?.name
+                        (r) => r.event_id === selectedEvent
                       ).length}
                       )
                     </Button>
@@ -270,7 +264,6 @@ export default function ScannerPage() {
           </Card>
         )}
 
-        {/* Back to Dashboard */}
         <div className="mt-8">
           <Link href="/">
             <Button variant="outline">← Вернуться на главную</Button>

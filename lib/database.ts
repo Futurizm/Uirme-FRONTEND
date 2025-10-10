@@ -306,7 +306,8 @@ export async function checkAttendanceExists(studentId: string, eventName: string
 }
 
 export async function getAttendanceByEvent(eventName: string, token: string): Promise<AttendanceRecord[]> {
-  const res = await fetch(`${API_URL}/attendance/event/${eventName}`, {
+  const encodedEventName = encodeURIComponent(eventName.trim()); // Trim and URL-encode the event name
+  const res = await fetch(`${API_URL}/attendance/event/${encodedEventName}`, {
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
@@ -368,7 +369,8 @@ export async function deleteAttendanceRecord(recordId: string, token: string): P
 }
 
 export async function deleteAllAttendanceByEvent(eventName: string, token: string): Promise<boolean> {
-  const res = await fetch(`${API_URL}/attendance/event/${eventName}/delete-all`, {
+  const encodedEventName = encodeURIComponent(eventName.trim()); // Trim and URL-encode the event name
+  const res = await fetch(`${API_URL}/attendance/event/${encodedEventName}/delete-all`, {
     method: "DELETE",
     headers: {
       Authorization: `Bearer ${token}`,
